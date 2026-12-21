@@ -33,3 +33,41 @@ describe("GET /docs", () => {
     expect(res.text).toContain("swagger-ui");
   });
 });
+
+describe("security headers", () => {
+  // Helmet should apply to all responses, not just successful ones
+  it("includes helmet security headers on a 400 response", async () => {
+    const res = await request(app).get("/api/addresses/not-an-address/activity");
+
+    expect(res.status).toBe(400);
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+  });
+
+  it("includes helmet security headers on a 404 response", async () => {
+    const res = await request(app).get("/api/nonexistent");
+
+    expect(res.status).toBe(404);
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+  });
+});
+
+describe("rate-limit headers", () => {
+  // Rate-limit headers should be present on all responses, not just when limited
+  it("includes rate-limit headers on a normal response", async () => {
+    const res = await request(app).get("/health");
+
+    expect(res.status).toBe(200);
+    // standardHeaders: true sends RateLimit-* headers
+    expect(res.headers["ratelimit-limit"]).toBeDefined();
+    expect(res.headers["ratelimit-remaining"]).toBeDefined();
+  });
+
+  it("includes rate-limit headers on the events endpoint", async () => {
+    // Use the events-list endpoint which has its own stricter limiter (10/min)
+    const res = await request(app).get("/api/events");
+
+    expect(res.status).toBe(200);
+    expect(res.headers["ratelimit-limit"]).toBeDefined();
+    expect(res.headers["ratelimit-remaining"]).toBeDefined();
+  });
+});
