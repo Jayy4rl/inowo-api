@@ -95,6 +95,15 @@ describe("GET /api/events/:id/tickets?owner=", () => {
     expect(res.body).toEqual([]);
   });
 
+  it("returns an empty page with data/total/limit/offset when paginated", async () => {
+    mockContract(0);
+
+    const res = await request(app).get(`/api/events/0/tickets?owner=${OWNER}&limit=4&offset=2`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: [], total: 0, limit: 4, offset: 2 });
+  });
+
   it("returns a page with data/total/limit/offset when limit or offset is sent", async () => {
     mockContract(10);
 
