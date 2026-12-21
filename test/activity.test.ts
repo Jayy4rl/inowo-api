@@ -122,4 +122,49 @@ describe("GET /api/addresses/:address/activity", () => {
     expect(res.status).toBe(400);
     expect(getIndexerDb).not.toHaveBeenCalled();
   });
+
+  // Issue #180: Each of the 5 sections is paginated with the same limit/offset
+  // values — they share pagination, not independent per-section pagination.
+  it("uses the same limit/offset across all 5 sections (shared pagination)", async () => {
+    // Create 3 items in each section to verify they all use the same pagination
+    indexerDb.applyPage(
+      [
+        fixtures.eventCreated({ id: "e1", ledger: 1000 }),
+        fixtures.eventCreated({ id: "e2", ledger: 1001 }),
+        fixtures.eventCreated({ id: "e3", ledger: 1002 }),
+        fixtures.sponsored({ id: "s1", ledger: 1000 }),
+        fixtures.sponsored({ id: "s2", ledger: 1001 }),
+        fixtures.sponsored({ id: "s3", ledger: 1002 }),
+        fixtures.ticketPurchased({ id: "t1", ledger: 1000 }),
+        fixtures.ticketPurchased({ id: "t2", ledger: 1001 }),
+        fixtures.ticketPurchased({ id: "t3", ledger: 1002 }),
+        fixtures.fundsReleased({ id: "f1", ledger: 1000 }),
+        fixtures.fundsReleased({ id: "f2", ledger: 1001 }),
+        fixtures.fundsReleased({ id: "f3", ledger: 1002 }),
+        fixtures.ticketRefunded({ id: "r1", ledger: 1000 }),
+        fixtures.ticketRefunded({ id: "r2", ledger: 1001 }),
+        fixtures.ticketRefunded({ id: "r3", ledger: 1002 }),
+      ],
+      "c",
+      1002
+    );
+
+    // Request limit=1&offset=1 - should get the middle item in each section
+    const res = await request(app).get(`/api/addresses/${ORGANIZER}/activity?limit=1&offset=1`);
+
+    expect(res.status).toBe(200);
+    // All sections should have exactly 1 item (the middle one, since offset=1 skips the newest)
+    expect(res.body.organized).toHaveLength(1);
+    expect(res.body.sponsorships).toHaveLength(1);
+    expect(res.body.tickets).toHaveLength(1);
+    expect(res.body.payouts_received).toHaveLength(1);
+    expect(res.body.refunds).toHaveLength(1);
+
+    // Verify each section has the second item (not the first or third)
+    expect(res.body.organized[0].tx_hash).toBe("tx-e2");
+    expect(res.body.sponsorships[0].tx_hash).toBe("tx-s2");
+    expect(res.body.tickets[0].tx_hash).toBe("tx-t2");
+    expect(res.body.payouts_received[0].tx_hash).toBe("tx-f2");
+    expect(res.body.refunds[0].tx_hash).toBe("tx-r2");
+  });
 });

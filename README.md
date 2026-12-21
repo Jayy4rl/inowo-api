@@ -55,6 +55,19 @@ Contract reads are cached in memory for `RPC_CACHE_TTL_MS` (default 10 seconds) 
 
 Data can therefore be up to the TTL behind the chain — writes still go straight to the contract, so this only delays when a new sponsorship or payout appears in API responses.
 
+## Rate limits
+
+The API applies rate limiting to prevent abuse:
+
+| Limiter | Limit | Scope |
+|---------|-------|-------|
+| Global | 60 requests / minute | All endpoints |
+| Events list | 10 requests / minute | `GET /api/events` |
+
+Both limiters include standard `RateLimit-*` headers in every response, so clients can track their remaining quota even before hitting a limit.
+
+When a limit is exceeded, the API returns `429 Too Many Requests` with `{ "error": "Too many requests, please try again later." }`.
+
 ## Indexer
 
 A separate worker records every contract event into a local SQLite database, so history that the contract itself can't answer efficiently — "every payout", "everything this address has done" — is a plain SQL query away instead of an unbounded chain scan. `GET /api/events/:id/refunds` and `GET /api/addresses/:address/activity` both read from it instead of the chain.
@@ -101,7 +114,7 @@ The full machine-readable reference is an [OpenAPI 3.1](https://www.openapis.org
 | `GET` | `/api/events/:id/ticket-count` | Total tickets sold |
 | `GET` | `/api/events/:id/tickets/:ticketId` | Single ticket |
 | `GET` | `/api/events/:id/tickets?owner=` | Every ticket that address has ever held for this event — all of them (up to 50), or one page with `?limit=`/`?offset=`; avoids scanning every ticket to find what one wallet holds |
-| `GET` | `/api/addresses/:address/activity` | Everything an address has done — events organized, sponsorships, tickets, payouts received, refunds — each paginated independently with `?limit=`/`?offset=`; read from the [indexer](#indexer), not the chain directly |
+| `GET` | `/api/addresses/:address/activity` | Everything an address has done — events organized, sponsorships, tickets, payouts received, refunds — **paginated with shared `?limit=` / `?offset=` values** (the same limit/offset is applied to all 5 sections, not independently); read from the [indexer](#indexer), not the chain directly |
 | `GET` | `/api/addresses/:address/payouts-received-total` | Total amount an address has received across all events, summed from the [indexer](#indexer) |
 | `GET` | `/api/addresses/:address/organizer-stats` | An organizer's on-chain track record — events created/ended/cancelled, total raised/released/refunded — read straight from the contract, not the indexer |
 | `GET` | `/api/addresses/:address/organizer-events` | Event IDs an organizer has ever created, oldest first, one page (up to 50) with `?limit=`/`?offset=` |
