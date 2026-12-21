@@ -96,12 +96,13 @@ The full machine-readable reference is an [OpenAPI 3.1](https://www.openapis.org
 | `GET` | `/api/events/:id/tiers` | All ticket tiers |
 | `GET` | `/api/events/:id/sponsorships` | Sponsorships — all of them (up to 50), or one page with `?limit=` / `?offset=` |
 | `GET` | `/api/events/:id/payouts` | All payouts released from escrow, with the budget line each was released against, memos, and the receipt hash/URI once one is attached (both `null` until then) |
+| `GET` | `/api/events/:id/receipts` | Only the payouts a receipt has already been attached to (a subset of `/payouts`), in payout-id order — no client-side filtering for a non-null `receipt_hash` needed |
 | `GET` | `/api/events/:id/budget-lines` | An event's published budget: recipient, amount, purpose, and how much has been released against each line; a removed line never appears here |
 | `GET` | `/api/events/:id/refunds` | All ticket and sponsorship refunds for a cancelled event, newest first, with `total_refunded` — read from the [indexer](#indexer), not the chain directly |
 | `GET` | `/api/events/:id/ticket-count` | Total tickets sold |
 | `GET` | `/api/events/:id/tickets/:ticketId` | Single ticket |
 | `GET` | `/api/events/:id/tickets?owner=` | Every ticket that address has ever held for this event — all of them (up to 50), or one page with `?limit=`/`?offset=`; avoids scanning every ticket to find what one wallet holds |
-| `GET` | `/api/addresses/:address/activity` | Everything an address has done — events organized, sponsorships, tickets, payouts received, refunds — each paginated independently with `?limit=`/`?offset=`; read from the [indexer](#indexer), not the chain directly |
+| `GET` | `/api/addresses/:address/activity` | Everything an address has done — events organized, sponsorships, tickets, payouts received, refunds — paginated with the shared `?limit=`/`?offset=`, or per section with `?<section>_limit=`/`?<section>_offset=` (e.g. `?sponsorships_limit=`); read from the [indexer](#indexer), not the chain directly |
 | `GET` | `/api/addresses/:address/payouts-received-total` | Total amount an address has received across all events, summed from the [indexer](#indexer) |
 | `GET` | `/api/addresses/:address/organizer-stats` | An organizer's on-chain track record — events created/ended/cancelled, total raised/released/refunded — read straight from the contract, not the indexer |
 | `GET` | `/api/addresses/:address/organizer-events` | Event IDs an organizer has ever created, oldest first, one page (up to 50) with `?limit=`/`?offset=` |
@@ -127,6 +128,15 @@ GET /api/events?limit=5&offset=10
 - `?sort=` needs every event to sort, so a sorted page still reads them all and slices afterwards. Indexing contract events into a database is the long-term fix for that.
 
 `GET /api/events/:id/sponsorships` works the same way, but its `limit` is capped at **50** to match the contract's own page size (`MAX_SPONSORSHIP_PAGE`) — the contract's `get_sponsorships` never returns more than 50 per call, however large a `limit` the API is asked for. Without `limit`/`offset`, the bare array is therefore only complete for events with 50 sponsorships or fewer (every seeded event today); a busier event needs explicit paging to see the rest.
+
+`GET /api/addresses/:address/activity` returns five sections at once (`organized`, `sponsorships`, `tickets`, `payouts_received`, `refunds`). The shared `?limit=`/`?offset=` pages all five sections identically, exactly as before. To page one section differently from the rest — more sponsorships, fewer tickets — send that section's own override:
+
+```
+GET /api/addresses/:address/activity?sponsorships_limit=50&tickets_limit=3
+```
+
+- Sections without an override keep the shared `limit`/`offset`, so existing clients see no change.
+- Section-specific parameters follow the same rules as the shared ones (`limit` 1–100, `offset` ≥ 0); anything invalid returns `400`, as does a `*_limit`/`*_offset` parameter naming a section that doesn't exist (a typo like `?sponsorship_limit=` fails loudly instead of silently paging nothing).
 - An offset past the end returns an empty `data` array, not an error.
 
 ### Error responses
@@ -143,6 +153,10 @@ Errors are always JSON: `{ "error": "<message>" }`, plus `code` when the contrac
 | `504` | The Soroban RPC call timed out |
 
 ## Open for contributors
+
+How to set up, work test-first, and — most importantly — record observable API
+changes in the changelog: see [CONTRIBUTING.md](./CONTRIBUTING.md), with the
+change history itself in [CHANGELOG.md](./CHANGELOG.md).
 
 | Feature | Difficulty | Issue |
 |---------|------------|-------|

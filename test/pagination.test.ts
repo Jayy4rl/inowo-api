@@ -1,7 +1,13 @@
 import { scValToNative, type xdr } from "@stellar/stellar-sdk";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_LIMIT, MAX_LIMIT, idRange, parsePagination } from "../src/lib/pagination";
+import {
+  DEFAULT_LIMIT,
+  MAX_LIMIT,
+  idRange,
+  parsePagination,
+  parseSectionPagination,
+} from "../src/lib/pagination";
 
 const { simulateContractCall } = vi.hoisted(() => ({ simulateContractCall: vi.fn() }));
 vi.mock("../src/lib/stellar", () => ({

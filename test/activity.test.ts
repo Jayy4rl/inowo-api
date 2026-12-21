@@ -123,3 +123,82 @@ describe("GET /api/addresses/:address/activity", () => {
     expect(getIndexerDb).not.toHaveBeenCalled();
   });
 });
+
+describe("GET /api/addresses/:address/activity per-section pagination", () => {
+  it("overrides the limit of just the named section, leaving others on the shared page", async () => {
+    indexerDb.applyPage(
+      [
+        fixtures.sponsored({ id: "s1", ledger: 1000 }),
+        fixtures.sponsored({ id: "s2", ledger: 1001 }),
+        fixtures.sponsored({ id: "s3", ledger: 1002 }),
+        fixtures.sponsorshipRefunded({ id: "r1", ledger: 1003 }),
+        fixtures.sponsorshipRefunded({ id: "r2", ledger: 1004 }),
+      ],
+      "c",
+      1004
+    );
+
+    const res = await request(app).get(
+      `/api/addresses/${SPONSOR}/activity?limit=1&sponsorships_limit=2`
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body.sponsorships).toHaveLength(2);
+    expect(res.body.refunds).toHaveLength(1);
+  });
+
+  it("overrides a single section's offset, keeping others at the shared offset", async () => {
+    indexerDb.applyPage(
+      [
+        fixtures.sponsored({ id: "s1", ledger: 1000 }),
+        fixtures.sponsored({ id: "s2", ledger: 1001 }),
+        fixtures.sponsored({ id: "s3", ledger: 1002 }),
+      ],
+      "c",
+      1002
+    );
+
+    const res = await request(app).get(
+      `/api/addresses/${SPONSOR}/activity?sponsorships_limit=1&sponsorships_offset=1`
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body.sponsorships).toHaveLength(1);
+    expect(res.body.sponsorships[0].tx_hash).toBe("tx-s2"); // newest first, so offset 1 skips s3
+  });
+
+  it("pages a section without any shared limit or offset sent at all", async () => {
+    indexerDb.applyPage(
+      [
+        fixtures.sponsored({ id: "s1", ledger: 1000 }),
+        fixtures.sponsored({ id: "s2", ledger: 1001 }),
+        fixtures.sponsored({ id: "s3", ledger: 1002 }),
+      ],
+      "c",
+      1002
+    );
+
+    const res = await request(app).get(`/api/addresses/${SPONSOR}/activity?sponsorships_limit=1`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.sponsorships).toHaveLength(1);
+  });
+
+  it("400s for an invalid section-specific limit, without touching the index", async () => {
+    const res = await request(app).get(
+      `/api/addresses/${ORGANIZER}/activity?sponsorships_limit=0`
+    );
+
+    expect(res.status).toBe(400);
+    expect(getIndexerDb).not.toHaveBeenCalled();
+  });
+
+  it("400s for a pagination parameter naming an unknown section (typo guard)", async () => {
+    const res = await request(app).get(
+      `/api/addresses/${ORGANIZER}/activity?sponsorship_limit=2`
+    );
+
+    expect(res.status).toBe(400);
+    expect(getIndexerDb).not.toHaveBeenCalled();
+  });
+});

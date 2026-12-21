@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import { Address, StrKey, xdr } from "@stellar/stellar-sdk";
 import { getIndexerDb } from "../lib/indexerDb";
-import { parsePagination } from "../lib/pagination";
+import { parsePagination, parseSectionPagination } from "../lib/pagination";
 import { simulateContractCall } from "../lib/stellar";
 import { serializeOrganizerStats } from "../lib/serialize";
 import type { ActivityRow, RefundActivityRow } from "../indexer/store";
@@ -10,6 +10,17 @@ const router = Router();
 
 // Mirrors MAX_ORGANIZER_EVENTS_PAGE in inowo-Contract/src/lib.rs.
 const MAX_ORGANIZER_EVENTS_PAGE = 50;
+
+// The activity response's five sections, in response order. Each is also the
+// namespace of its own pagination overrides — ?sponsorships_limit= pages the
+// sponsorships section differently from the rest, and so on.
+const ACTIVITY_SECTIONS = [
+  "organized",
+  "sponsorships",
+  "tickets",
+  "payouts_received",
+  "refunds",
+] as const;
 
 function validAddress(req: Request, res: Response): string | null {
   const address = req.params.address as string;
@@ -37,20 +48,30 @@ router.get("/:address/activity", async (req: Request, res: Response) => {
   const address = validAddress(req, res);
   if (!address) return;
 
-  const page = parsePagination(req.query);
-  if (!page.ok) {
-    res.status(400).json({ error: page.error });
+  // Shared ?limit=/?offset= pages every section the same way it always has;
+  // a ?<section>_limit=/?<section>_offset= pair overrides that section alone
+  // (e.g. more sponsorships but fewer tickets), falling back to the shared
+  // page for any section without its own override.
+  const pages = parseSectionPagination(req.query, ACTIVITY_SECTIONS);
+  if (!pages.ok) {
+    res.status(400).json({ error: pages.error });
     return;
   }
 
   const db = getIndexerDb();
-  const { limit, offset } = page;
+  const { organized, sponsorships, tickets, payouts_received, refunds } = pages.pages;
   res.json({
-    organized: db.listOrganized(address, limit, offset).map(activity),
-    sponsorships: db.listSponsorshipsByAddress(address, limit, offset).map(activity),
-    tickets: db.listTicketsByAddress(address, limit, offset).map(activity),
-    payouts_received: db.listPayoutsReceived(address, limit, offset).map(activity),
-    refunds: db.listRefundsByAddress(address, limit, offset).map(refundActivity),
+    organized: db.listOrganized(address, organized.limit, organized.offset).map(activity),
+    sponsorships: db
+      .listSponsorshipsByAddress(address, sponsorships.limit, sponsorships.offset)
+      .map(activity),
+    tickets: db.listTicketsByAddress(address, tickets.limit, tickets.offset).map(activity),
+    payouts_received: db
+      .listPayoutsReceived(address, payouts_received.limit, payouts_received.offset)
+      .map(activity),
+    refunds: db
+      .listRefundsByAddress(address, refunds.limit, refunds.offset)
+      .map(refundActivity),
   });
 });
 
