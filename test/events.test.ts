@@ -505,6 +505,14 @@ describe("GET /api/events/:id/balance", () => {
 });
 
 describe("GET /health", () => {
+  it("reports a non-negative uptime in seconds", async () => {
+    const res = await request(app).get("/health");
+
+    expect(res.status).toBe(200);
+    expect(typeof res.body.uptimeSeconds).toBe("number");
+    expect(res.body.uptimeSeconds).toBeGreaterThanOrEqual(0);
+  });
+
   it("reports RPC cache statistics", async () => {
     const res = await request(app).get("/health");
 
