@@ -117,6 +117,23 @@ router.get("/:id/payouts", validateEventId, async (req: Request, res: Response) 
   res.json(payouts);
 });
 
+// Only the payouts a receipt has been attached to — the subset of /payouts a
+// client wanting accountability actually needs, so it doesn't have to fetch
+// every payout and filter client-side for a non-null receipt_hash.
+router.get("/:id/receipts", validateEventId, async (req: Request, res: Response) => {
+  const id = u32(req.params.id as string);
+  const count = Number(await simulateContractCall("payout_count", id));
+  const payouts = await Promise.all(
+    Array.from({ length: count }, async (_, payoutId) =>
+      serializePayout(
+        payoutId,
+        await simulateContractCall("get_payout", id, xdr.ScVal.scvU32(payoutId))
+      )
+    )
+  );
+  res.json(payouts.filter((payout) => payout.receipt_hash !== null));
+});
+
 router.get("/:id/budget-lines", validateEventId, async (req: Request, res: Response) => {
   const id = u32(req.params.id as string);
   const count = Number(await simulateContractCall("budget_line_count", id));

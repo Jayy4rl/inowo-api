@@ -45,6 +45,70 @@ export function parsePagination(
   return { ok: true, paginated: true, limit, offset };
 }
 
+/** Per-section `limit`/`offset` pair, for endpoints that paginate several lists at once. */
+export interface SectionPage {
+  limit: number;
+  offset: number;
+}
+
+export type SectionPagination =
+  | { ok: true; pages: Record<string, SectionPage> }
+  | { ok: false; error: string };
+
+/**
+ * Parses the shared `?limit=`/`?offset=` page plus optional per-section
+ * overrides of the form `?<section>_limit=`/`?<section>_offset=` (e.g.
+ * `sponsorships_limit`), for endpoints that return several independently
+ * paginable sections in one response. A section with no override falls back
+ * to the shared page, so existing shared-pagination callers keep their exact
+ * behaviour. Invalid values — shared or section-specific — are rejected.
+ * A `*_limit`/`*_offset` parameter naming an unknown section is rejected
+ * too rather than silently ignored: a typo like `sponsorship_limit` should
+ * fail loudly, not quietly page nothing.
+ */
+export function parseSectionPagination(
+  query: Record<string, unknown>,
+  sections: readonly string[]
+): SectionPagination {
+  const shared = parsePagination(query);
+  if (!shared.ok) return shared;
+
+  const known = new Set(sections);
+  for (const key of Object.keys(query)) {
+    const match = /^(.+)_(limit|offset)$/.exec(key);
+    if (match && !known.has(match[1])) {
+      return { ok: false, error: `unknown pagination parameter "${key}"` };
+    }
+  }
+
+  const pages: Record<string, SectionPage> = {};
+  for (const section of sections) {
+    let { limit, offset } = shared;
+    const rawLimit = query[`${section}_limit`];
+    if (rawLimit !== undefined) {
+      const parsed = parseNonNegativeInt(rawLimit);
+      if (parsed === null || parsed < 1 || parsed > MAX_LIMIT) {
+        return {
+          ok: false,
+          error: `${section}_limit must be an integer between 1 and ${MAX_LIMIT}`,
+        };
+      }
+      limit = parsed;
+    }
+    const rawOffset = query[`${section}_offset`];
+    if (rawOffset !== undefined) {
+      const parsed = parseNonNegativeInt(rawOffset);
+      if (parsed === null) {
+        return { ok: false, error: `${section}_offset must be a non-negative integer` };
+      }
+      offset = parsed;
+    }
+    pages[section] = { limit, offset };
+  }
+
+  return { ok: true, pages };
+}
+
 /** The ids `[start, start + length)` that exist, given `count` events numbered from 0. */
 export function idRange(count: number, start = 0, length = count): number[] {
   const end = Math.min(start + length, count);

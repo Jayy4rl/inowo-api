@@ -248,6 +248,33 @@ paths:
         "502": { $ref: "#/components/responses/UpstreamUnavailable" }
         "504": { $ref: "#/components/responses/UpstreamTimeout" }
 
+  /api/events/{id}/receipts:
+    get:
+      tags: [events]
+      summary: Every payout with a receipt attached
+      description: |
+        The subset of `/api/events/{id}/payouts` whose receipt has been
+        attached via `attach_receipt` — payouts without one are omitted, so a
+        client doesn't have to fetch every payout and filter for a non-null
+        `receipt_hash` itself. In payout-id order; empty array while no
+        receipt has been attached (yet).
+      operationId: listEventReceipts
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: OK. Empty array while no payout has a receipt attached.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Payout" }
+        "400": { $ref: "#/components/responses/InvalidId" }
+        "404": { $ref: "#/components/responses/EventNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/UpstreamUnavailable" }
+        "504": { $ref: "#/components/responses/UpstreamTimeout" }
+
   /api/events/{id}/budget-lines:
     get:
       tags: [events]
@@ -473,7 +500,13 @@ paths:
         Events organized, sponsorships made, tickets bought, payouts
         received, and refunds claimed — read from the indexer, not the
         chain directly, the same as `/api/events/{id}/refunds`.
-        `limit`/`offset` apply independently to each of the five sections.
+        The shared `limit`/`offset` apply to each of the five sections at
+        once; each section also accepts its own `organized_limit`,
+        `sponsorships_limit`, `tickets_limit`, `payouts_received_limit`, or
+        `refunds_limit` (and matching `*_offset`), which overrides the shared
+        page for that section alone — useful when a client wants more of one
+        section but fewer of another. A `*_limit`/`*_offset` parameter naming
+        anything else returns 400 rather than being silently ignored.
       operationId: getAddressActivity
       parameters:
         - name: address
@@ -483,9 +516,51 @@ paths:
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          description: Shared page size for every section without its own override.
         - name: offset
           in: query
           schema: { type: integer, minimum: 0, default: 0 }
+          description: Shared page start for every section without its own override.
+        - name: organized_limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+          description: Overrides `limit` for the `organized` section only.
+        - name: organized_offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+          description: Overrides `offset` for the `organized` section only.
+        - name: sponsorships_limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+          description: Overrides `limit` for the `sponsorships` section only.
+        - name: sponsorships_offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+          description: Overrides `offset` for the `sponsorships` section only.
+        - name: tickets_limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+          description: Overrides `limit` for the `tickets` section only.
+        - name: tickets_offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+          description: Overrides `offset` for the `tickets` section only.
+        - name: payouts_received_limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+          description: Overrides `limit` for the `payouts_received` section only.
+        - name: payouts_received_offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+          description: Overrides `offset` for the `payouts_received` section only.
+        - name: refunds_limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+          description: Overrides `limit` for the `refunds` section only.
+        - name: refunds_offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+          description: Overrides `offset` for the `refunds` section only.
       responses:
         "200":
           description: OK. Empty arrays for any section with no activity.
@@ -493,7 +568,10 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Activity" }
         "400":
-          description: address is not a valid Stellar public key, or limit/offset is out of range
+          description: >-
+            address is not a valid Stellar public key, or any shared or
+            section-specific limit/offset is out of range, or a *_limit /
+            *_offset parameter names an unknown section
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }

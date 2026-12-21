@@ -363,6 +363,130 @@ describe("GET /api/events/:id/payouts", () => {
   });
 });
 
+describe("GET /api/events/:id/receipts", () => {
+  it("rejects a non-numeric id with 400 before calling the contract", async () => {
+    const res = await request(app).get("/api/events/abc/receipts");
+
+    expect(res.status).toBe(400);
+    expect(simulateContractCall).not.toHaveBeenCalled();
+  });
+
+  it("returns only payouts with a receipt attached, in payout-id order", async () => {
+    const payouts = [
+      {
+        recipient: "GVENUE",
+        amount: 25_000_000n,
+        line_id: 0,
+        memo: "Venue hire",
+        timestamp: 1_790_500_000n,
+        receipt_hash: null,
+        receipt_uri: null,
+      },
+      {
+        recipient: "GCREW",
+        amount: 15_000_000n,
+        line_id: 1,
+        memo: "AV crew",
+        timestamp: 1_790_500_100n,
+        receipt_hash: new Uint8Array(32).fill(0xcd),
+        receipt_uri: "ipfs://bafy-crew",
+      },
+      {
+        recipient: "GCATERER",
+        amount: 10_000_000n,
+        line_id: 2,
+        memo: "Catering",
+        timestamp: 1_790_500_200n,
+        receipt_hash: null,
+        receipt_uri: null,
+      },
+      {
+        recipient: "GHOSTING",
+        amount: 5_000_000n,
+        line_id: 0,
+        memo: "Hosting",
+        timestamp: 1_790_500_300n,
+        receipt_hash: new Uint8Array(32).fill(0xef),
+        receipt_uri: null,
+      },
+    ];
+    mockCalls({
+      payout_count: () => 4,
+      get_payout: () => payouts.shift(),
+    });
+
+    const res = await request(app).get("/api/events/1/receipts");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      {
+        id: 1,
+        recipient: "GCREW",
+        amount: "15000000",
+        line_id: 1,
+        memo: "AV crew",
+        timestamp: 1_790_500_100,
+        receipt_hash: "cd".repeat(32),
+        receipt_uri: "ipfs://bafy-crew",
+      },
+      {
+        id: 3,
+        recipient: "GHOSTING",
+        amount: "5000000",
+        line_id: 0,
+        memo: "Hosting",
+        timestamp: 1_790_500_300,
+        receipt_hash: "ef".repeat(32),
+        receipt_uri: null,
+      },
+    ]);
+  });
+
+  it("returns an empty list when no payout has a receipt yet", async () => {
+    const payouts = [
+      {
+        recipient: "GVENUE",
+        amount: 25_000_000n,
+        line_id: 0,
+        memo: "Venue hire",
+        timestamp: 1_790_500_000n,
+        receipt_hash: null,
+        receipt_uri: null,
+      },
+      {
+        recipient: "GCREW",
+        amount: 15_000_000n,
+        line_id: 1,
+        memo: "AV crew",
+        timestamp: 1_790_500_100n,
+        receipt_hash: null,
+        receipt_uri: null,
+      },
+    ];
+    mockCalls({
+      payout_count: () => 2,
+      get_payout: () => payouts.shift(),
+    });
+
+    const res = await request(app).get("/api/events/1/receipts");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  it("returns 404 for a missing event", async () => {
+    mockCalls({
+      payout_count: () => {
+        throw new ContractError(ContractErrorCode.EventNotFound);
+      },
+    });
+
+    const res = await request(app).get("/api/events/99/receipts");
+
+    expect(res.status).toBe(404);
+  });
+});
+
 describe("GET /api/events/:id/budget-lines", () => {
   it("rejects a non-numeric id with 400 before calling the contract", async () => {
     const res = await request(app).get("/api/events/abc/budget-lines");
@@ -510,5 +634,37 @@ describe("GET /health", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.rpcCache).toEqual({ hits: 3, misses: 2, size: 2, ttlMs: 10_000 });
+  });
+});
+
+describe("events-list rate limiter scope", () => {
+  it("throttles the list route only, not single-event routes under the same prefix", async () => {
+    // Both limiters hold state across requests, and this file's shared app has
+    // already served many, so load a fresh app (and a fresh module-level
+    // eventsListLimiter) exactly the way test/pagination.test.ts does.
+    vi.resetModules();
+    const { createApp: createFreshApp } = await import("../src/app");
+    const fresh = createFreshApp();
+
+    mockCalls({
+      event_count: () => 0,
+      get_event: () => rawEvent(),
+    });
+
+    // One request more than eventsListLimiter's threshold (10/min), so this
+    // burst would trip the strict limiter if it were wrongly scoped to the
+    // /api/events prefix rather than the list route alone.
+    const burst = 11;
+
+    const singleEvent = await Promise.all(
+      Array.from({ length: burst }, () => request(fresh).get("/api/events/0/status"))
+    );
+    expect(singleEvent.map((res) => res.status)).toEqual(Array.from({ length: burst }, () => 200));
+
+    // Control: the same-size burst against the list route does get throttled.
+    const list = await Promise.all(
+      Array.from({ length: burst }, () => request(fresh).get("/api/events"))
+    );
+    expect(list.filter((res) => res.status === 429).length).toBeGreaterThanOrEqual(1);
   });
 });
