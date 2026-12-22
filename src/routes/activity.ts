@@ -1,8 +1,33 @@
 import { Router, Request, Response } from "express";
+import { FEED_EVENT_TYPES, type FeedEventType } from "../indexer/store";
 import { getIndexerDb } from "../lib/indexerDb";
 import { parsePagination } from "../lib/pagination";
 
 const router = Router();
+
+type TypeFilter = { ok: true; types: FeedEventType[] } | { ok: false; error: string };
+
+/**
+ * `?type=sponsored` or `?type=sponsored,funds_released` (also repeated:
+ * `?type=sponsored&type=funds_released`). Absent means every type; an
+ * unknown value is a 400 rather than an empty feed.
+ */
+function parseTypeFilter(raw: unknown): TypeFilter {
+  const values = raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
+  const types: FeedEventType[] = [];
+  for (const value of values) {
+    for (const part of typeof value === "string" ? value.split(",") : [value]) {
+      if (!(FEED_EVENT_TYPES as readonly unknown[]).includes(part)) {
+        return {
+          ok: false,
+          error: `type must be one or more of: ${FEED_EVENT_TYPES.join(", ")}`,
+        };
+      }
+      types.push(part as FeedEventType);
+    }
+  }
+  return { ok: true, types };
+}
 
 // Platform-wide feed of what's happened across every event — events
 // created, sponsorships, ticket sales, payouts, and refunds — newest
@@ -13,10 +38,16 @@ router.get("/", async (req: Request, res: Response) => {
     res.status(400).json({ error: page.error });
     return;
   }
+  const typeFilter = parseTypeFilter(req.query.type);
+  if (!typeFilter.ok) {
+    res.status(400).json({ error: typeFilter.error });
+    return;
+  }
 
   const db = getIndexerDb();
   const { limit, offset } = page;
-  const rows = db.listRecentActivity(limit, offset).map((row) => ({
+  const filter = { types: typeFilter.types };
+  const rows = db.listRecentActivity(limit, offset, filter).map((row) => ({
     type: row.type,
     event_id: row.eventId,
     address: row.address,
@@ -27,7 +58,7 @@ router.get("/", async (req: Request, res: Response) => {
     tx_hash: row.txHash,
   }));
 
-  res.json({ data: rows, total: db.countRecentActivity(), limit, offset });
+  res.json({ data: rows, total: db.countRecentActivity(filter), limit, offset });
 });
 
 export default router;

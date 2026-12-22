@@ -151,4 +151,85 @@ describe("GET /api/activity", () => {
 
     expect(res.body).toEqual({ data: [], total: 0, limit: 20, offset: 0 });
   });
+
+  describe("?type= filter", () => {
+    function seedEveryType() {
+      indexerDb.applyPage(
+        [
+          fixtures.eventCreated({ id: "e1", ledger: 1000 }),
+          fixtures.sponsored({ id: "s1", ledger: 1001 }),
+          fixtures.ticketPurchased({ id: "t1", ledger: 1002 }),
+          fixtures.fundsReleased({ id: "f1", ledger: 1003 }),
+          fixtures.ticketRefunded({ id: "r1", ledger: 1004 }),
+          fixtures.sponsorshipRefunded({ id: "r2", ledger: 1005 }),
+        ],
+        "c",
+        1005
+      );
+    }
+
+    it("returns only the requested type and excludes every other", async () => {
+      seedEveryType();
+
+      const res = await request(app).get("/api/activity?type=sponsored");
+
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(1);
+      expect(res.body.data.map((row: { type: string }) => row.type)).toEqual(["sponsored"]);
+    });
+
+    it("accepts several types, comma-separated or repeated, still newest first", async () => {
+      seedEveryType();
+
+      const commaSeparated = await request(app).get("/api/activity?type=sponsored,funds_released");
+      const repeated = await request(app).get("/api/activity?type=sponsored&type=funds_released");
+
+      for (const res of [commaSeparated, repeated]) {
+        expect(res.status).toBe(200);
+        expect(res.body.total).toBe(2);
+        expect(res.body.data.map((row: { type: string }) => row.type)).toEqual([
+          "funds_released",
+          "sponsored",
+        ]);
+      }
+    });
+
+    it("counts and pages only the matching rows", async () => {
+      indexerDb.applyPage(
+        [
+          fixtures.sponsored({ id: "s1", ledger: 1001 }),
+          fixtures.ticketPurchased({ id: "t1", ledger: 1002 }),
+          fixtures.sponsored({ id: "s2", ledger: 1003 }),
+          fixtures.sponsored({ id: "s3", ledger: 1004 }),
+        ],
+        "c",
+        1004
+      );
+
+      const res = await request(app).get("/api/activity?type=sponsored&limit=1&offset=1");
+
+      expect(res.body).toMatchObject({ total: 3, limit: 1, offset: 1 });
+      expect(res.body.data).toHaveLength(1);
+      expect(res.body.data[0].tx_hash).toBe("tx-s2");
+    });
+
+    it("returns every type when ?type= is absent", async () => {
+      seedEveryType();
+
+      const res = await request(app).get("/api/activity");
+
+      expect(res.body.total).toBe(6);
+    });
+
+    it.each(["type=ticket_redeemed", "type=", "type=sponsored,bogus"])(
+      "400s for ?%s without touching the index",
+      async (query) => {
+        const res = await request(app).get(`/api/activity?${query}`);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toMatch(/type must be one or more of/);
+        expect(getIndexerDb).not.toHaveBeenCalled();
+      }
+    );
+  });
 });

@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /api/events/:id/budget-released-total` — the sum of `released` across
   every budget line of an event, so clients no longer sum payouts or budget
   lines themselves.
+- `?type=` on `GET /api/activity` restricts the feed to one or more of the six
+  feed types (comma-separated or repeated); an unknown type returns `400`, and
+  `total` counts only the matching entries.
 
 ### Changed
 

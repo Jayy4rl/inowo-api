@@ -727,6 +727,27 @@ paths:
         - name: offset
           in: query
           schema: { type: integer, minimum: 0, default: 0 }
+        - name: type
+          in: query
+          description: >-
+            Only return these feed categories. Comma-separated
+            (`?type=sponsored,funds_released`) or repeated. Omit for every
+            category. `total` counts only the matching entries.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              type: string
+              enum:
+                [
+                  event_created,
+                  sponsored,
+                  ticket_purchased,
+                  funds_released,
+                  ticket_refunded,
+                  sponsorship_refunded,
+                ]
       responses:
         "200":
           description: OK
@@ -743,7 +764,7 @@ paths:
                   limit: { type: integer, minimum: 1, maximum: 100 }
                   offset: { type: integer, minimum: 0 }
         "400":
-          description: limit/offset is out of range
+          description: limit, offset, or type is invalid
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
