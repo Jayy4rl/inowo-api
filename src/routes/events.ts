@@ -201,6 +201,21 @@ router.get("/:id/tiers", validateEventId, async (req: Request, res: Response) =>
   res.json(serializeBigInt(tiers));
 });
 
+router.get(
+  "/:id/tiers/remaining",
+  validateEventId,
+  async (req: Request, res: Response) => {
+    const id = u32(req.params.id as string);
+    const tiers = (await simulateContractCall("get_tiers", id)) as Array<{ supply_cap: number; tickets_sold: number }>;
+    const remaining = tiers.map((tier, index) => ({
+      event_id: Number(req.params.id),
+      tier_index: index,
+      remaining: tier.supply_cap - tier.tickets_sold,
+    }));
+    res.json(remaining);
+  }
+);
+
 // The sum of `released` across every budget line — how much of the published
 // budget has actually been paid out, without summing payouts client-side.
 router.get(

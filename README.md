@@ -2,7 +2,7 @@
 
 Read API for [Inowo](https://github.com/inowo-labs/inowo-Contract) — sponsorship escrow and accountable event budgets on Stellar.
 
-The smart contract is the source of truth for all funds and records. This API reads contract state over Soroban RPC and serves it as JSON, so clients don't need to talk to the chain directly. It is read-only: all writes are signed by the user's wallet and sent straight to the contract.
+The smart contract is the source of truth for all funds and records. This API reads contract state over Soroban RPC and serves it as JSON, so clients don't need to talk to the chain directly. It is read-only and non-custodial: all writes (creating events, sponsoring, buying tickets, releasing funds, claiming refunds) are signed by the user's wallet and sent straight to the contract — this API never holds custody of funds, signs transactions, or submits on-chain operations. Every response is live from the chain via Soroban RPC simulation; nothing is cached state that can drift from the contract (see the [Caching](#caching) section for the one exception: short-TTL in-memory caching of identical reads).
 
 ## Who is this for
 

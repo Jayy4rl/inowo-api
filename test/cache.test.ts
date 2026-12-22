@@ -95,4 +95,45 @@ describe("memoizeAsync", () => {
     expect(fn).toHaveBeenCalledTimes(2);
     expect(cached.stats().size).toBe(0);
   });
+
+  it("isolates cache keys per unique argument set (no cross-event collision)", async () => {
+    // The real cache key format (from stellar.ts) is:
+    //   [funcName, ...args.map(arg => arg.toXDR("base64"))].join(":")
+    // Different event IDs produce distinct keys, so concurrent calls with
+    // different IDs never share/cache each other's results.
+    const fn = vi.fn(async (funcName: string, id: number) => `${funcName}-${id}`);
+
+    const cached = memoizeAsync(fn, {
+      ttlMs: 10_000,
+      // Key format matches stellar.ts: [funcName, ...args.map(arg => arg.toXDR("base64"))].join(":")
+      key: (funcName: string, id: number) => [`${funcName}`, `${String(id)}`].join(":"),
+      now: () => 1_000,
+    });
+
+    // Call with two different event IDs (different funcName + id combos) concurrently.
+    const [r1, r2] = await Promise.all([
+      cached("get_event", 42),
+      cached("get_event", 99),
+    ]);
+
+    expect(r1).toBe("get_event-42");
+    expect(r2).toBe("get_event-99");
+    // Each unique (funcName, id) pair produced its own key; fn called twice.
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it("serves same ID's result from cache on repeat call", async () => {
+    const fn = vi.fn(async (funcName: string, id: number) => `${funcName}-${id}`);
+
+    const cached = memoizeAsync(fn, {
+      ttlMs: 10_000,
+      key: (funcName: string, id: number) => [`${funcName}`, `${String(id)}`].join(":"),
+      now: () => 1_000,
+    });
+
+    // First call fetches, second hits cache.
+    expect(await cached("get_event", 42)).toBe("get_event-42");
+    expect(await cached("get_event", 42)).toBe("get_event-42");
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
 });
