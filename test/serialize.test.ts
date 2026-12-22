@@ -51,6 +51,22 @@ describe("serializeEvent", () => {
     expect(event.funding_deadline).toBe(1_755_000_000);
   });
 
+  it("serializes funding_deadline exactly equal to zero as null", () => {
+    const event = serializeEvent({
+      organizer: "GORGANIZER",
+      name: "Stellar Meetup",
+      description: "desc",
+      venue: "Lagos",
+      date_unix: 1_760_000_000n,
+      funding_goal: 500_000_000n,
+      funding_deadline: 0n,
+      balance: 0n,
+      status: ["Active"],
+    });
+
+    expect(event.funding_deadline).toBeNull();
+  });
+
   it("serializes a missing funding_deadline as null, not 0 or NaN", () => {
     // An event created before this field existed on the deployed contract
     // decodes with no funding_deadline key at all — Number(undefined) is
@@ -77,5 +93,73 @@ describe("serializeBigInt", () => {
   it("passes a Uint8Array through unchanged instead of treating it as a plain object", () => {
     const bytes = new Uint8Array(32).fill(0xab);
     expect(serializeBigInt(bytes)).toBe(bytes);
+  });
+
+  it("serializes deeply nested payout-shaped objects while preserving structure and other values", () => {
+    const receiptHash = new Uint8Array([0xab, 0xcd, 0xef]);
+    const payout = {
+      id: 7,
+      recipient: "GORGANIZER",
+      amount: 125_000n,
+      memo: "community grant",
+      receipt_hash: receiptHash,
+      released: true,
+      lines: [
+        {
+          line_id: 2n,
+          purpose: "equipment",
+          released_amount: 75_000n,
+          metadata: {
+            labels: ["approved", "reimbursed"],
+            optional_amount: 0n,
+          },
+        },
+      ],
+    };
+
+    expect(serializeBigInt(payout)).toEqual({
+      id: 7,
+      recipient: "GORGANIZER",
+      amount: "125000",
+      memo: "community grant",
+      receipt_hash: receiptHash,
+      released: true,
+      lines: [
+        {
+          line_id: "2",
+          purpose: "equipment",
+          released_amount: "75000",
+          metadata: {
+            labels: ["approved", "reimbursed"],
+            optional_amount: "0",
+          },
+        },
+      ],
+    });
+  });
+});
+
+describe("serializeOrganizerStats", () => {
+  it("serializes every all-zero field without converting zeros to missing values", () => {
+    const stats = serializeOrganizerStats({
+      events_created: 0,
+      events_ended: 0,
+      events_cancelled: 0,
+      total_raised: 0n,
+      total_released: 0n,
+      total_refunded: 0n,
+    });
+
+    expect(stats).toEqual({
+      events_created: 0,
+      events_ended: 0,
+      events_cancelled: 0,
+      total_raised: "0",
+      total_released: "0",
+      total_refunded: "0",
+    });
+    expect(stats.total_raised).not.toBeNull();
+    expect(stats.total_raised).not.toBeUndefined();
+    expect(stats.total_raised).not.toBe("");
   });
 });

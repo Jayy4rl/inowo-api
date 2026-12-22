@@ -84,6 +84,11 @@ export function createApp() {
   app.get("/openapi.json", (_req, res) => {
     res.json(loadOpenApiSpec().json);
   });
+  app.get("/openapi.yaml", (_req, res) => {
+    res
+      .set("Content-Type", "application/yaml; charset=utf-8")
+      .send(loadOpenApiSpec().yaml);
+  });
   app.get("/docs", (_req, res) => {
     res.type("html").send(DOCS_PAGE);
   });

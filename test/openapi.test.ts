@@ -17,7 +17,11 @@ const app = createApp();
 
 // Meta endpoints that serve the docs themselves, not part of the documented
 // JSON API surface.
-const UNDOCUMENTED = new Set(["GET /openapi.json", "GET /docs"]);
+const UNDOCUMENTED = new Set([
+  "GET /openapi.json",
+  "GET /openapi.yaml",
+  "GET /docs",
+]);
 
 /**
  * Pulls `router.get("/path", ...)` / `app.get("/path", ...)` calls out of
@@ -110,5 +114,16 @@ describe("GET /openapi.json", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(parse(loadOpenApiSpec().yaml));
+  });
+});
+
+describe("GET /openapi.yaml", () => {
+  it("serves the raw OpenAPI YAML with a YAML content type", async () => {
+    const res = await request(app).get("/openapi.yaml");
+
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/^application\/yaml/);
+    expect(res.text).toBe(loadOpenApiSpec().yaml);
+    expect(parse(res.text)).toEqual(parse(loadOpenApiSpec().yaml));
   });
 });
