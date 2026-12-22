@@ -32,7 +32,7 @@ function rawEvent(overrides: Record<string, unknown> = {}) {
 
 function mockCalls(handlers: Record<string, (...args: unknown[]) => unknown>) {
   simulateContractCall.mockImplementation(async (fn: string, ...args: unknown[]) => {
-    const handler = handlers[fn];
+    const handler = handlers[fn] ?? (fn === "get_event" ? () => rawEvent() : undefined);
     if (!handler) throw new Error(`unexpected contract call: ${fn}`);
     return handler(...args);
   });
@@ -237,6 +237,32 @@ describe("request logger", () => {
 });
 
 describe("GET /api/events/:id/payouts", () => {
+  it("returns 304 for an immutable payout response with a matching If-None-Match", async () => {
+    mockCalls({
+      get_event: () => rawEvent({ status: ["Ended"] }),
+      payout_count: () => 1,
+      get_payout: () => ({
+        recipient: "GVENUE",
+        amount: 25_000_000n,
+        line_id: 0,
+        memo: "Venue hire",
+        timestamp: 1_790_500_000n,
+        receipt_hash: null,
+        receipt_uri: null,
+      }),
+    });
+
+    const first = await request(app).get("/api/events/1/payouts");
+    const etag = first.headers["etag"];
+    expect(etag).toBeDefined();
+
+    const repeated = await request(app)
+      .get("/api/events/1/payouts")
+      .set("If-None-Match", etag);
+
+    expect(repeated.status).toBe(304);
+    expect(repeated.headers["etag"]).toBe(etag);
+  });
   it("lists payouts with ids, string amounts, and numeric timestamps", async () => {
     const payouts = [
       {
