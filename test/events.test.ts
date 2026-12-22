@@ -572,6 +572,68 @@ describe("GET /api/events/:id/budget-lines", () => {
   });
 });
 
+describe("GET /api/events/:id/budget-total", () => {
+  it("rejects a non-numeric id with 400 before calling the contract", async () => {
+    const res = await request(app).get("/api/events/abc/budget-total");
+
+    expect(res.status).toBe(400);
+    expect(simulateContractCall).not.toHaveBeenCalled();
+  });
+
+  it("sums every active line and excludes removed ones", async () => {
+    const lines = [
+      { recipient: "GVENUE", amount: 400_000_000n, purpose: "Venue hire", released: 0n },
+      { recipient: "GCATERER", amount: 0n, purpose: "Removed by organizer", released: 0n },
+      { recipient: "GAVCREW", amount: 210_000_000n, purpose: "AV crew", released: 0n },
+    ];
+    mockCalls({
+      budget_line_count: () => 3,
+      get_budget_line: () => lines.shift(),
+    });
+
+    const res = await request(app).get("/api/events/1/budget-total");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ event_id: 1, budget_total: "610000000" });
+  });
+
+  it("returns \"0\" when no budget has been published", async () => {
+    mockCalls({ budget_line_count: () => 0 });
+
+    const res = await request(app).get("/api/events/0/budget-total");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ event_id: 0, budget_total: "0" });
+  });
+
+  it("sums past JavaScript's safe-integer range without losing precision", async () => {
+    const lines = [
+      { recipient: "GA", amount: 9_007_199_254_740_992n, purpose: "Large", released: 0n },
+      { recipient: "GB", amount: 1n, purpose: "One more", released: 0n },
+    ];
+    mockCalls({
+      budget_line_count: () => 2,
+      get_budget_line: () => lines.shift(),
+    });
+
+    const res = await request(app).get("/api/events/1/budget-total");
+
+    expect(res.body.budget_total).toBe("9007199254740993");
+  });
+
+  it("returns 404 for a missing event", async () => {
+    mockCalls({
+      budget_line_count: () => {
+        throw new ContractError(ContractErrorCode.EventNotFound);
+      },
+    });
+
+    const res = await request(app).get("/api/events/99/budget-total");
+
+    expect(res.status).toBe(404);
+  });
+});
+
 describe("budget-lines and payouts consistency", () => {
   it("every payout's line_id refers to a real budget line that received it", async () => {
     const lines = [

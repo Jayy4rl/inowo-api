@@ -151,6 +151,27 @@ router.get("/:id/budget-lines", validateEventId, async (req: Request, res: Respo
   res.json(lines.filter((line) => line.amount !== "0"));
 });
 
+// The sum of every live budget line's amount — the same lines /budget-lines
+// lists, so clients no longer have to fetch them all just to add them up.
+router.get("/:id/budget-total", validateEventId, async (req: Request, res: Response) => {
+  const id = u32(req.params.id as string);
+  const count = Number(await simulateContractCall("budget_line_count", id));
+  const lines = await Promise.all(
+    Array.from({ length: count }, async (_, lineId) =>
+      serializeBudgetLine(
+        lineId,
+        await simulateContractCall("get_budget_line", id, xdr.ScVal.scvU32(lineId))
+      )
+    )
+  );
+  // A removed line has its amount zeroed (see /budget-lines), so it is
+  // skipped explicitly rather than relying on adding zero.
+  const total = lines
+    .filter((line) => line.amount !== "0")
+    .reduce((sum, line) => sum + BigInt(line.amount), 0n);
+  res.json({ event_id: Number(req.params.id), budget_total: total.toString() });
+});
+
 router.get("/:id/refunds", validateEventId, async (req: Request, res: Response) => {
   const id = u32(req.params.id as string);
   // Refunds aren't on-chain queries — they only exist as indexed events — so

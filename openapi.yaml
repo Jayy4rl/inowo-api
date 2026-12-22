@@ -301,6 +301,34 @@ paths:
         "502": { $ref: "#/components/responses/UpstreamUnavailable" }
         "504": { $ref: "#/components/responses/UpstreamTimeout" }
 
+  /api/events/{id}/budget-total:
+    get:
+      tags: [events]
+      summary: Total of an event's published budget
+      description: |
+        The sum of the amounts of every line `/api/events/{id}/budget-lines`
+        lists. A line the organizer removed is not counted. `"0"` for an
+        event with no budget published yet.
+      operationId: getEventBudgetTotal
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [event_id, budget_total]
+                properties:
+                  event_id: { type: integer, minimum: 0 }
+                  budget_total: { $ref: "#/components/schemas/Stroops" }
+        "400": { $ref: "#/components/responses/InvalidId" }
+        "404": { $ref: "#/components/responses/EventNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/UpstreamUnavailable" }
+        "504": { $ref: "#/components/responses/UpstreamTimeout" }
+
   /api/events/{id}/refunds:
     get:
       tags: [events]
