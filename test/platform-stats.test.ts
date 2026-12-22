@@ -126,4 +126,41 @@ describe("GET /api/stats", () => {
 
     expect(res.body.total_sponsored).toBe("9007199254740993");
   });
+
+  it("keeps total_sponsored and total_ticket_sales separate when one event has both", async () => {
+    simulateContractCall.mockResolvedValue(1);
+    // Same event (id 0) gets a 40_000_000 sponsorship and a 50_000_000 ticket
+    // sale: each total must see only its own table, never the other's amount.
+    indexerDb.applyPage(
+      [fixtures.sponsored({ id: "s1" }), fixtures.ticketPurchased({ id: "t1" })],
+      "c",
+      1000
+    );
+
+    const res = await request(app).get("/api/stats");
+
+    expect(res.body.total_sponsored).toBe("40000000");
+    expect(res.body.total_ticket_sales).toBe("50000000");
+    expect(res.body.total_released).toBe("0");
+    expect(res.body.total_refunded).toBe("0");
+  });
+
+  it("does not move total_ticket_sales when another sponsorship arrives, or vice versa", async () => {
+    simulateContractCall.mockResolvedValue(1);
+    indexerDb.applyPage(
+      [fixtures.sponsored({ id: "s1" }), fixtures.ticketPurchased({ id: "t1" })],
+      "c",
+      1000
+    );
+
+    indexerDb.applyPage([fixtures.sponsored({ id: "s2" })], "c", 1001);
+    const afterSponsorship = await request(app).get("/api/stats");
+    expect(afterSponsorship.body.total_sponsored).toBe("80000000");
+    expect(afterSponsorship.body.total_ticket_sales).toBe("50000000");
+
+    indexerDb.applyPage([fixtures.ticketPurchased({ id: "t2" })], "c", 1002);
+    const afterTicket = await request(app).get("/api/stats");
+    expect(afterTicket.body.total_sponsored).toBe("80000000");
+    expect(afterTicket.body.total_ticket_sales).toBe("100000000");
+  });
 });
