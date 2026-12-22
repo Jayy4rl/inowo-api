@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GET /api/events/:id/budget-total` — the sum of every active budget line's
+  amount, with removed lines excluded, so clients no longer sum the
+  `/budget-lines` array themselves.
 - `GET /api/events/:id/receipts` — every payout of an event that has a receipt
   attached, in payout-id order, so clients no longer need to fetch every payout
   and filter client-side for a non-null `receipt_hash`.

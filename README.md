@@ -112,6 +112,7 @@ The full machine-readable reference is an [OpenAPI 3.1](https://www.openapis.org
 | `GET` | `/api/events/:id/payouts` | All payouts released from escrow, with the budget line each was released against, memos, and the receipt hash/URI once one is attached (both `null` until then) |
 | `GET` | `/api/events/:id/receipts` | Only the payouts a receipt has already been attached to (a subset of `/payouts`), in payout-id order — no client-side filtering for a non-null `receipt_hash` needed |
 | `GET` | `/api/events/:id/budget-lines` | An event's published budget: recipient, amount, purpose, and how much has been released against each line; a removed line never appears here |
+| `GET` | `/api/events/:id/budget-total` | The sum of every active budget line's amount (removed lines excluded), as a string in stroops |
 | `GET` | `/api/events/:id/refunds` | All ticket and sponsorship refunds for a cancelled event, newest first, with `total_refunded` — read from the [indexer](#indexer), not the chain directly |
 | `GET` | `/api/events/:id/ticket-count` | Total tickets sold |
 | `GET` | `/api/events/:id/tickets/:ticketId` | Single ticket |
@@ -140,6 +141,8 @@ GET /api/events?limit=5&offset=10
 - `limit` is 1–100 (default 20); `offset` is 0 or more (default 0). Anything else returns `400`.
 - Events are ordered by id. A page fetches only its own events from the contract, so a page of 5 costs 5 RPC reads, not one per event on the contract.
 - `?sort=` needs every event to sort, so a sorted page still reads them all and slices afterwards. Indexing contract events into a database is the long-term fix for that.
+
+> **Scaling note:** without `limit`/`offset`, `GET /api/events` fetches **every** event from the contract on each request, one RPC simulation per event. Its cost and latency grow with the number of events, so it does not scale indefinitely. It also has a stricter rate limit than other routes (10 requests per minute per client). Send `?limit=`/`?offset=` for anything beyond a small deployment.
 
 `GET /api/events/:id/sponsorships` works the same way, but its `limit` is capped at **50** to match the contract's own page size (`MAX_SPONSORSHIP_PAGE`) — the contract's `get_sponsorships` never returns more than 50 per call, however large a `limit` the API is asked for. Without `limit`/`offset`, the bare array is therefore only complete for events with 50 sponsorships or fewer (every seeded event today); a busier event needs explicit paging to see the rest.
 
