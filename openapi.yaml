@@ -748,6 +748,12 @@ paths:
                   ticket_refunded,
                   sponsorship_refunded,
                 ]
+        - name: event_id
+          in: query
+          description: >-
+            Only return entries for this event. Combines with `type`;
+            `total` counts only the matching entries.
+          schema: { type: integer, minimum: 0, maximum: 4294967295 }
       responses:
         "200":
           description: OK
@@ -764,7 +770,7 @@ paths:
                   limit: { type: integer, minimum: 1, maximum: 100 }
                   offset: { type: integer, minimum: 0 }
         "400":
-          description: limit, offset, or type is invalid
+          description: limit, offset, type, or event_id is invalid
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }

@@ -45,6 +45,8 @@ export type FeedEventType = (typeof FEED_EVENT_TYPES)[number];
 export interface FeedFilter {
   /** Only these types; undefined or empty means every type. */
   types?: readonly FeedEventType[];
+  /** Only this event's rows; undefined means every event. */
+  eventId?: number;
 }
 
 export interface FeedRow {
@@ -58,8 +60,11 @@ export interface FeedRow {
   txHash: string;
 }
 
-function feedParams(filter: FeedFilter): { types: string | null } {
-  return { types: filter.types?.length ? `,${filter.types.join(",")},` : null };
+function feedParams(filter: FeedFilter): { types: string | null; event_id: number | null } {
+  return {
+    types: filter.types?.length ? `,${filter.types.join(",")},` : null,
+    event_id: filter.eventId ?? null,
+  };
 }
 
 export function openIndexerDb(path: string) {
@@ -147,7 +152,8 @@ export function openIndexerDb(path: string) {
   // already covers per-address (organized, sponsorships, tickets, payouts
   // received, refunds), merged into one chronological stream instead of
   // split by address. `@types` filters the merged rows: a comma-wrapped list
-  // such as ",sponsored,funds_released," or NULL for every type.
+  // such as ",sponsored,funds_released," or NULL for every type. `@event_id`
+  // restricts them to one event, or NULL for every event.
   const feedUnionSql = `
     SELECT 'event_created' AS type, event_id AS eventId, organizer AS address,
            NULL AS amount, NULL AS ticketId,
@@ -182,11 +188,13 @@ export function openIndexerDb(path: string) {
   const listRecentActivityStmt = db.prepare(`
     SELECT * FROM (${feedUnionSql})
      WHERE (@types IS NULL OR instr(@types, ',' || type || ',') > 0)
+       AND (@event_id IS NULL OR eventId = @event_id)
     ORDER BY ledger DESC, id DESC LIMIT @limit OFFSET @offset
   `);
   const countFilteredActivityStmt = db.prepare(`
     SELECT COUNT(*) AS total FROM (${feedUnionSql})
      WHERE (@types IS NULL OR instr(@types, ',' || type || ',') > 0)
+       AND (@event_id IS NULL OR eventId = @event_id)
   `);
   const countRecentActivityStmt = db.prepare(`
     SELECT
@@ -291,7 +299,7 @@ export function openIndexerDb(path: string) {
     },
 
     countRecentActivity(filter: FeedFilter = {}): number {
-      if (!filter.types?.length) {
+      if (!filter.types?.length && filter.eventId === undefined) {
         return (countRecentActivityStmt.get() as { total: number }).total;
       }
       return (countFilteredActivityStmt.get(feedParams(filter)) as { total: number }).total;

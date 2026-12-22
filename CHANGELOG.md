@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `?type=` on `GET /api/activity` restricts the feed to one or more of the six
   feed types (comma-separated or repeated); an unknown type returns `400`, and
   `total` counts only the matching entries.
+- `?event_id=` on `GET /api/activity` restricts the feed to one event's
+  entries and combines with `?type=`; a non-numeric id returns `400`.
 
 ### Changed
 

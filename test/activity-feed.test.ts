@@ -232,4 +232,91 @@ describe("GET /api/activity", () => {
       }
     );
   });
+
+  describe("?event_id= filter", () => {
+    function insertSponsored(id: string, eventId: number, ledger: number) {
+      indexerDb.raw
+        .prepare(
+          `INSERT INTO sponsored (id, ledger, ledger_closed_at, tx_hash, event_id, sponsor, amount)
+           VALUES (@id, @ledger, @closed, @tx, @event_id, @sponsor, @amount)`
+        )
+        .run({
+          id,
+          ledger,
+          closed: "2026-01-01T00:00:00Z",
+          tx: `tx-${id}`,
+          event_id: eventId,
+          sponsor: SPONSOR,
+          amount: "1000",
+        });
+    }
+
+    it("returns only the requested event's rows", async () => {
+      indexerDb.applyPage([fixtures.eventCreated({ id: "e1", ledger: 1000 })], "c", 1000);
+      insertSponsored("s-event-1", 1, 1001);
+      insertSponsored("s-event-2", 2, 1002);
+
+      const res = await request(app).get("/api/activity?event_id=1");
+
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(1);
+      expect(res.body.data.map((row: { event_id: number }) => row.event_id)).toEqual([1]);
+    });
+
+    it("includes every category for that event, excluding other events", async () => {
+      // The fixtures all belong to event 0.
+      indexerDb.applyPage(
+        [
+          fixtures.eventCreated({ id: "e1", ledger: 1000 }),
+          fixtures.sponsored({ id: "s1", ledger: 1001 }),
+          fixtures.ticketPurchased({ id: "t1", ledger: 1002 }),
+        ],
+        "c",
+        1002
+      );
+      insertSponsored("s-event-3", 3, 1003);
+
+      const res = await request(app).get("/api/activity?event_id=0");
+
+      expect(res.body.total).toBe(3);
+      expect(res.body.data.every((row: { event_id: number }) => row.event_id === 0)).toBe(true);
+    });
+
+    it("combines with ?type=", async () => {
+      indexerDb.applyPage(
+        [
+          fixtures.eventCreated({ id: "e1", ledger: 1000 }),
+          fixtures.sponsored({ id: "s1", ledger: 1001 }),
+        ],
+        "c",
+        1001
+      );
+      insertSponsored("s-event-1", 1, 1002);
+
+      const res = await request(app).get("/api/activity?event_id=0&type=sponsored");
+
+      expect(res.body.total).toBe(1);
+      expect(res.body.data[0]).toMatchObject({ type: "sponsored", event_id: 0 });
+    });
+
+    it("returns an empty page for an event with no activity", async () => {
+      indexerDb.applyPage([fixtures.sponsored({ id: "s1" })], "c", 1000);
+
+      const res = await request(app).get("/api/activity?event_id=42");
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ data: [], total: 0, limit: 20, offset: 0 });
+    });
+
+    it.each(["event_id=abc", "event_id=-1", "event_id=", "event_id=4294967296"])(
+      "400s for ?%s without touching the index",
+      async (query) => {
+        const res = await request(app).get(`/api/activity?${query}`);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toMatch(/event_id must be a non-negative integer/);
+        expect(getIndexerDb).not.toHaveBeenCalled();
+      }
+    );
+  });
 });

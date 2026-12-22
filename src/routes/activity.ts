@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import { FEED_EVENT_TYPES, type FeedEventType } from "../indexer/store";
 import { getIndexerDb } from "../lib/indexerDb";
 import { parsePagination } from "../lib/pagination";
+import { isU32 } from "../middleware/validateEventId";
 
 const router = Router();
 
@@ -44,9 +45,18 @@ router.get("/", async (req: Request, res: Response) => {
     return;
   }
 
+  const rawEventId = req.query.event_id;
+  if (rawEventId !== undefined && (typeof rawEventId !== "string" || !isU32(rawEventId))) {
+    res.status(400).json({ error: "event_id must be a non-negative integer" });
+    return;
+  }
+
   const db = getIndexerDb();
   const { limit, offset } = page;
-  const filter = { types: typeFilter.types };
+  const filter = {
+    types: typeFilter.types,
+    eventId: rawEventId === undefined ? undefined : Number(rawEventId),
+  };
   const rows = db.listRecentActivity(limit, offset, filter).map((row) => ({
     type: row.type,
     event_id: row.eventId,
