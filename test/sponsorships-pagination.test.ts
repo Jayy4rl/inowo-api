@@ -127,4 +127,30 @@ describe("GET /api/events/:id/sponsorships pagination", () => {
     expect(secondPage.body.data).toHaveLength(25);
     expect(secondPage.body.total).toBe(75);
   });
+
+  it("caps the bare-array response at exactly MAX_SPONSORSHIP_PAGE when the contract holds more", async () => {
+    mockContract(120);
+
+    const res = await request(app).get("/api/events/0/sponsorships");
+
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+    expect(res.body).toHaveLength(MAX_SPONSORSHIP_PAGE);
+    expect(res.body[0].sponsor).toBe("S0");
+    expect(res.body[MAX_SPONSORSHIP_PAGE - 1].sponsor).toBe(`S${MAX_SPONSORSHIP_PAGE - 1}`);
+    // One call for the first page only: the bare-array mode never reads
+    // sponsor_count, so nothing in the response hints that more exist.
+    expect(simulateContractCall).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops only the sponsorship past the cap when the contract holds exactly one more", async () => {
+    mockContract(MAX_SPONSORSHIP_PAGE + 1);
+
+    const res = await request(app).get("/api/events/0/sponsorships");
+
+    expect(res.body).toHaveLength(MAX_SPONSORSHIP_PAGE);
+    expect(res.body.map((s: { sponsor: string }) => s.sponsor)).not.toContain(
+      `S${MAX_SPONSORSHIP_PAGE}`
+    );
+  });
 });
