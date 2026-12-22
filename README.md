@@ -140,6 +140,8 @@ GET /api/events?limit=5&offset=10
 - Events are ordered by id. A page fetches only its own events from the contract, so a page of 5 costs 5 RPC reads, not one per event on the contract.
 - `?sort=` needs every event to sort, so a sorted page still reads them all and slices afterwards. Indexing contract events into a database is the long-term fix for that.
 
+> **Scaling note:** without `limit`/`offset`, `GET /api/events` fetches **every** event from the contract on each request, one RPC simulation per event. Its cost and latency grow with the number of events, so it does not scale indefinitely. It also has a stricter rate limit than other routes (10 requests per minute per client). Send `?limit=`/`?offset=` for anything beyond a small deployment.
+
 `GET /api/events/:id/sponsorships` works the same way, but its `limit` is capped at **50** to match the contract's own page size (`MAX_SPONSORSHIP_PAGE`) — the contract's `get_sponsorships` never returns more than 50 per call, however large a `limit` the API is asked for. Without `limit`/`offset`, the bare array is therefore only complete for events with 50 sponsorships or fewer (every seeded event today); a busier event needs explicit paging to see the rest.
 
 `GET /api/addresses/:address/activity` returns five sections at once (`organized`, `sponsorships`, `tickets`, `payouts_received`, `refunds`). The shared `?limit=`/`?offset=` pages all five sections identically, exactly as before. To page one section differently from the rest — more sponsorships, fewer tickets — send that section's own override:
