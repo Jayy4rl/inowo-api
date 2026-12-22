@@ -346,6 +346,34 @@ paths:
         "502": { $ref: "#/components/responses/UpstreamUnavailable" }
         "504": { $ref: "#/components/responses/UpstreamTimeout" }
 
+  /api/events/{id}/budget-released-total:
+    get:
+      tags: [events]
+      summary: Total released across an event's budget lines
+      description: |
+        The sum of the `released` amount of every line in
+        `/api/events/{id}/budget-lines`. `"0"` for an event with no budget
+        published yet or nothing released.
+      operationId: getEventBudgetReleasedTotal
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [event_id, budget_released_total]
+                properties:
+                  event_id: { type: integer, minimum: 0 }
+                  budget_released_total: { $ref: "#/components/schemas/Stroops" }
+        "400": { $ref: "#/components/responses/InvalidId" }
+        "404": { $ref: "#/components/responses/EventNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/UpstreamUnavailable" }
+        "504": { $ref: "#/components/responses/UpstreamTimeout" }
+
   /api/events/{id}/sponsorships:
     get:
       tags: [events]
@@ -507,6 +535,8 @@ paths:
         page for that section alone — useful when a client wants more of one
         section but fewer of another. A `*_limit`/`*_offset` parameter naming
         anything else returns 400 rather than being silently ignored.
+        The sections correspond to the feed event types listed in the
+        [README](https://github.com/inowo-labs/inowo-api#feed-event-types).
       operationId: getAddressActivity
       parameters:
         - name: address
@@ -690,7 +720,8 @@ paths:
         Events created, sponsorships, ticket sales, payouts, and refunds,
         newest first, merged into one chronological stream — the same six
         categories `/api/addresses/{address}/activity` covers per address,
-        read from the indexer the same way.
+        read from the indexer the same way. The six `type` values are listed
+        in the [README](https://github.com/inowo-labs/inowo-api#feed-event-types).
       operationId: getRecentActivity
       parameters:
         - name: limit
@@ -699,6 +730,33 @@ paths:
         - name: offset
           in: query
           schema: { type: integer, minimum: 0, default: 0 }
+        - name: type
+          in: query
+          description: >-
+            Only return these feed categories. Comma-separated
+            (`?type=sponsored,funds_released`) or repeated. Omit for every
+            category. `total` counts only the matching entries.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              type: string
+              enum:
+                [
+                  event_created,
+                  sponsored,
+                  ticket_purchased,
+                  funds_released,
+                  ticket_refunded,
+                  sponsorship_refunded,
+                ]
+        - name: event_id
+          in: query
+          description: >-
+            Only return entries for this event. Combines with `type`;
+            `total` counts only the matching entries.
+          schema: { type: integer, minimum: 0, maximum: 4294967295 }
       responses:
         "200":
           description: OK
@@ -715,7 +773,7 @@ paths:
                   limit: { type: integer, minimum: 1, maximum: 100 }
                   offset: { type: integer, minimum: 0 }
         "400":
-          description: limit/offset is out of range
+          description: limit, offset, type, or event_id is invalid
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }

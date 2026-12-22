@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when a section has no override. Shared-pagination behaviour is unchanged.
 - This changelog itself, plus the documented process for keeping it current in
   [CONTRIBUTING.md](./CONTRIBUTING.md).
+- `GET /api/events/:id/budget-released-total` — the sum of `released` across
+  every budget line of an event, so clients no longer sum payouts or budget
+  lines themselves.
+- `?type=` on `GET /api/activity` restricts the feed to one or more of the six
+  feed types (comma-separated or repeated); an unknown type returns `400`, and
+  `total` counts only the matching entries.
+- `?event_id=` on `GET /api/activity` restricts the feed to one event's
+  entries and combines with `?type=`; a non-numeric id returns `400`.
+- A single README reference for the six activity feed types, linked from both
+  activity endpoints' OpenAPI descriptions.
 
 ### Changed
 

@@ -30,13 +30,24 @@ export interface RefundActivityRow extends ActivityRow {
   type: "ticket" | "sponsorship";
 }
 
-export type FeedEventType =
-  | "event_created"
-  | "sponsored"
-  | "ticket_purchased"
-  | "funds_released"
-  | "ticket_refunded"
-  | "sponsorship_refunded";
+export const FEED_EVENT_TYPES = [
+  "event_created",
+  "sponsored",
+  "ticket_purchased",
+  "funds_released",
+  "ticket_refunded",
+  "sponsorship_refunded",
+] as const;
+
+export type FeedEventType = (typeof FEED_EVENT_TYPES)[number];
+
+/** Optional filters for the platform-wide feed. */
+export interface FeedFilter {
+  /** Only these types; undefined or empty means every type. */
+  types?: readonly FeedEventType[];
+  /** Only this event's rows; undefined means every event. */
+  eventId?: number;
+}
 
 export interface FeedRow {
   type: FeedEventType;
@@ -47,6 +58,13 @@ export interface FeedRow {
   ledger: number;
   ledgerClosedAt: string;
   txHash: string;
+}
+
+function feedParams(filter: FeedFilter): { types: string | null; event_id: number | null } {
+  return {
+    types: filter.types?.length ? `,${filter.types.join(",")},` : null,
+    event_id: filter.eventId ?? null,
+  };
 }
 
 export function openIndexerDb(path: string) {
@@ -133,8 +151,10 @@ export function openIndexerDb(path: string) {
   // Platform-wide feed, newest first — the same six categories /activity
   // already covers per-address (organized, sponsorships, tickets, payouts
   // received, refunds), merged into one chronological stream instead of
-  // split by address.
-  const listRecentActivityStmt = db.prepare(`
+  // split by address. `@types` filters the merged rows: a comma-wrapped list
+  // such as ",sponsored,funds_released," or NULL for every type. `@event_id`
+  // restricts them to one event, or NULL for every event.
+  const feedUnionSql = `
     SELECT 'event_created' AS type, event_id AS eventId, organizer AS address,
            NULL AS amount, NULL AS ticketId,
            ledger, ledger_closed_at AS ledgerClosedAt, tx_hash AS txHash, id
@@ -164,7 +184,17 @@ export function openIndexerDb(path: string) {
            amount, NULL AS ticketId,
            ledger, ledger_closed_at AS ledgerClosedAt, tx_hash AS txHash, id
       FROM sponsorship_refunded
+  `;
+  const listRecentActivityStmt = db.prepare(`
+    SELECT * FROM (${feedUnionSql})
+     WHERE (@types IS NULL OR instr(@types, ',' || type || ',') > 0)
+       AND (@event_id IS NULL OR eventId = @event_id)
     ORDER BY ledger DESC, id DESC LIMIT @limit OFFSET @offset
+  `);
+  const countFilteredActivityStmt = db.prepare(`
+    SELECT COUNT(*) AS total FROM (${feedUnionSql})
+     WHERE (@types IS NULL OR instr(@types, ',' || type || ',') > 0)
+       AND (@event_id IS NULL OR eventId = @event_id)
   `);
   const countRecentActivityStmt = db.prepare(`
     SELECT
@@ -264,12 +294,15 @@ export function openIndexerDb(path: string) {
       return listRefundsByAddressStmt.all({ address, limit, offset }) as RefundActivityRow[];
     },
 
-    listRecentActivity(limit: number, offset: number): FeedRow[] {
-      return listRecentActivityStmt.all({ limit, offset }) as FeedRow[];
+    listRecentActivity(limit: number, offset: number, filter: FeedFilter = {}): FeedRow[] {
+      return listRecentActivityStmt.all({ limit, offset, ...feedParams(filter) }) as FeedRow[];
     },
 
-    countRecentActivity(): number {
-      return (countRecentActivityStmt.get() as { total: number }).total;
+    countRecentActivity(filter: FeedFilter = {}): number {
+      if (!filter.types?.length && filter.eventId === undefined) {
+        return (countRecentActivityStmt.get() as { total: number }).total;
+      }
+      return (countFilteredActivityStmt.get(feedParams(filter)) as { total: number }).total;
     },
 
     /**
