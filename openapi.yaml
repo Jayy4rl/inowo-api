@@ -374,6 +374,33 @@ paths:
         "502": { $ref: "#/components/responses/UpstreamUnavailable" }
         "504": { $ref: "#/components/responses/UpstreamTimeout" }
 
+  /api/events/{id}/tiers/remaining:
+    get:
+      tags: [events]
+      summary: Remaining tickets per tier for an event
+      operationId: listEventTiersRemaining
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: OK. Array of { event_id, tier_index, remaining } for each tier.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [event_id, tier_index, remaining]
+                  properties:
+                    event_id: { type: integer, minimum: 0 }
+                    tier_index: { type: integer, minimum: 0 }
+                    remaining: { type: integer, minimum: 0 }
+        "400": { $ref: "#/components/responses/InvalidId" }
+        "404": { $ref: "#/components/responses/EventNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/UpstreamUnavailable" }
+        "504": { $ref: "#/components/responses/UpstreamTimeout" }
+
   /api/events/{id}/budget-released-total:
     get:
       tags: [events]

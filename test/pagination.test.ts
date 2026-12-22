@@ -191,6 +191,13 @@ describe("parsePagination", () => {
     expect(parsePagination({ offset: "99999999999999999999" })).toMatchObject({ ok: false });
   });
 
+  it("rejects enormously large numeric strings (30 digits)", () => {
+    // A 30-digit number exceeds Number.MAX_SAFE_INTEGER (~9 quadrillion),
+    // so parseNonNegativeInt returns null, which maps to a 400 rejection.
+    expect(parsePagination({ limit: "1".repeat(30) })).toMatchObject({ ok: false });
+    expect(parsePagination({ offset: "1".repeat(30) })).toMatchObject({ ok: false });
+  });
+
   it("honours a custom defaultLimit and maxLimit", () => {
     expect(parsePagination({}, { defaultLimit: 50, maxLimit: 50 })).toMatchObject({
       paginated: false,

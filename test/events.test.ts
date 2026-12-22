@@ -707,6 +707,60 @@ describe("GET /health", () => {
   });
 });
 
+describe("GET /api/events/:id/tiers/remaining", () => {
+  it("returns remaining tickets for each tier when partially sold", async () => {
+    mockCalls({
+      get_tiers: () => [
+        { name: "General", price: "1000000", supply_cap: 100, tickets_sold: 60 },
+        { name: "VIP", price: "5000000", supply_cap: 20, tickets_sold: 15 },
+      ],
+    });
+
+    const res = await request(app).get("/api/events/1/tiers/remaining");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(2);
+    expect(res.body[0]).toEqual({ event_id: 1, tier_index: 0, remaining: 40 });
+    expect(res.body[1]).toEqual({ event_id: 1, tier_index: 1, remaining: 5 });
+  });
+
+  it("returns remaining tickets for each tier when sold out", async () => {
+    mockCalls({
+      get_tiers: () => [
+        { name: "General", price: "1000000", supply_cap: 50, tickets_sold: 50 },
+        { name: "VIP", price: "5000000", supply_cap: 10, tickets_sold: 10 },
+      ],
+    });
+
+    const res = await request(app).get("/api/events/1/tiers/remaining");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(2);
+    expect(res.body[0]).toEqual({ event_id: 1, tier_index: 0, remaining: 0 });
+    expect(res.body[1]).toEqual({ event_id: 1, tier_index: 1, remaining: 0 });
+  });
+
+  it("returns 404 for a missing event", async () => {
+    mockCalls({
+      get_tiers: () => {
+        throw new ContractError(ContractErrorCode.EventNotFound);
+      },
+    });
+
+    const res = await request(app).get("/api/events/99/tiers/remaining");
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "event not found", code: 3 });
+  });
+
+  it("rejects a non-numeric id with 400 before calling the contract", async () => {
+    const res = await request(app).get("/api/events/abc/tiers/remaining");
+
+    expect(res.status).toBe(400);
+    expect(simulateContractCall).not.toHaveBeenCalled();
+  });
+});
+
 describe("events-list rate limiter scope", () => {
   it("throttles the list route only, not single-event routes under the same prefix", async () => {
     // Both limiters hold state across requests, and this file's shared app has
