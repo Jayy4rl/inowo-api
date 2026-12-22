@@ -153,6 +153,21 @@ GET /api/addresses/:address/activity?sponsorships_limit=50&tickets_limit=3
 - Section-specific parameters follow the same rules as the shared ones (`limit` 1–100, `offset` ≥ 0); anything invalid returns `400`, as does a `*_limit`/`*_offset` parameter naming a section that doesn't exist (a typo like `?sponsorship_limit=` fails loudly instead of silently paging nothing).
 - An offset past the end returns an empty `data` array, not an error.
 
+### Feed event types
+
+Every entry in `GET /api/activity` carries one of these six `type` values, and `?type=` accepts any of them (comma-separated for several). This list is the single reference for them.
+
+| `type` | When it applies | `address` is | Also carries |
+|--------|-----------------|--------------|--------------|
+| `event_created` | An organizer created an event | the organizer | — |
+| `sponsored` | A sponsor contributed to an event | the sponsor | `amount` |
+| `ticket_purchased` | A ticket was bought | the buyer | `amount` (the price), `ticket_id` |
+| `funds_released` | Escrow funds were released to a budget line's recipient | the recipient | `amount` |
+| `ticket_refunded` | A ticket was refunded | the ticket owner | `amount`, `ticket_id` |
+| `sponsorship_refunded` | A sponsorship was refunded | the sponsor | `amount` |
+
+`GET /api/addresses/:address/activity` covers the same categories as sections instead of a `type` field: `organized` is `event_created`, `sponsorships` is `sponsored`, `tickets` is `ticket_purchased`, `payouts_received` is `funds_released`, and `refunds` holds both refund types (marked `ticket` or `sponsorship`).
+
 ### Error responses
 
 Errors are always JSON: `{ "error": "<message>" }`, plus `code` when the contract returned a [contract error code](https://github.com/inowo-labs/inowo-Contract#errors).

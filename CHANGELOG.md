@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `total` counts only the matching entries.
 - `?event_id=` on `GET /api/activity` restricts the feed to one event's
   entries and combines with `?type=`; a non-numeric id returns `400`.
+- A single README reference for the six activity feed types, linked from both
+  activity endpoints' OpenAPI descriptions.
 
 ### Changed
 

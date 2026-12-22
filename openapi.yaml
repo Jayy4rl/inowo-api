@@ -535,6 +535,8 @@ paths:
         page for that section alone — useful when a client wants more of one
         section but fewer of another. A `*_limit`/`*_offset` parameter naming
         anything else returns 400 rather than being silently ignored.
+        The sections correspond to the feed event types listed in the
+        [README](https://github.com/inowo-labs/inowo-api#feed-event-types).
       operationId: getAddressActivity
       parameters:
         - name: address
@@ -718,7 +720,8 @@ paths:
         Events created, sponsorships, ticket sales, payouts, and refunds,
         newest first, merged into one chronological stream — the same six
         categories `/api/addresses/{address}/activity` covers per address,
-        read from the indexer the same way.
+        read from the indexer the same way. The six `type` values are listed
+        in the [README](https://github.com/inowo-labs/inowo-api#feed-event-types).
       operationId: getRecentActivity
       parameters:
         - name: limit
