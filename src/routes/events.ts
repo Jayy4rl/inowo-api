@@ -6,6 +6,8 @@ import { getIndexerDb } from "../lib/indexerDb";
 import { idRange, parsePagination } from "../lib/pagination";
 import { serializeBigInt, serializeBudgetLine, serializeEvent, serializePayout } from "../lib/serialize";
 import { isU32, validateEventId } from "../middleware/validateEventId";
+import { setEventCacheControl } from "../middleware/cacheControl";
+import { sendImmutableJson } from "../middleware/etag";
 
 // Express 5 forwards rejected promises from async handlers to errorHandler,
 // which maps contract error codes to HTTP statuses.
@@ -63,6 +65,13 @@ router.get("/", eventsListLimiter, async (req: Request, res: Response) => {
     events.sort((a, b) => Number(b.funding_goal) - Number(a.funding_goal));
   }
 
+  if (
+    events.length > 0 &&
+    events.every((event) => event.status === "Ended" || event.status === "Cancelled")
+  ) {
+    setEventCacheControl(res, events[0].status);
+  }
+
   if (!page.paginated) {
     res.json(events);
     return;
@@ -75,12 +84,16 @@ router.get("/", eventsListLimiter, async (req: Request, res: Response) => {
 
 router.get("/:id", validateEventId, async (req: Request, res: Response) => {
   const event = await simulateContractCall("get_event", u32(req.params.id as string));
-  res.json({ id: Number(req.params.id), ...serializeEvent(event) });
+  const serialized = serializeEvent(event);
+  setEventCacheControl(res, serialized.status);
+  res.json({ id: Number(req.params.id), ...serialized });
 });
 
 router.get("/:id/status", validateEventId, async (req: Request, res: Response) => {
   const event = await simulateContractCall("get_event", u32(req.params.id as string));
-  res.json({ event_id: Number(req.params.id), status: serializeEvent(event).status });
+  const serialized = serializeEvent(event);
+  setEventCacheControl(res, serialized.status);
+  res.json({ event_id: Number(req.params.id), status: serialized.status });
 });
 
 router.get("/:id/organizer", validateEventId, async (req: Request, res: Response) => {
@@ -95,6 +108,7 @@ router.get("/:id/balance", validateEventId, async (req: Request, res: Response) 
     simulateContractCall("total_released", id),
   ]);
   const event = serializeEvent(rawEvent);
+  setEventCacheControl(res, event.status);
   res.json({
     event_id: Number(req.params.id),
     balance: event.balance,
@@ -105,16 +119,26 @@ router.get("/:id/balance", validateEventId, async (req: Request, res: Response) 
 
 router.get("/:id/payouts", validateEventId, async (req: Request, res: Response) => {
   const id = u32(req.params.id as string);
-  const count = Number(await simulateContractCall("payout_count", id));
+  const [rawEvent, count] = await Promise.all([
+    simulateContractCall("get_event", id),
+    simulateContractCall("payout_count", id),
+  ]);
+  const payoutCount = Number(count);
+  const event = serializeEvent(rawEvent);
   const payouts = await Promise.all(
-    Array.from({ length: count }, async (_, payoutId) =>
+    Array.from({ length: payoutCount }, async (_, payoutId) =>
       serializePayout(
         payoutId,
         await simulateContractCall("get_payout", id, xdr.ScVal.scvU32(payoutId))
       )
     )
   );
-  res.json(payouts);
+  setEventCacheControl(res, event.status);
+  if (event.status === "Ended" || event.status === "Cancelled") {
+    sendImmutableJson(req, res, payouts);
+  } else {
+    res.json(payouts);
+  }
 });
 
 // Only the payouts a receipt has been attached to — the subset of /payouts a
@@ -122,23 +146,39 @@ router.get("/:id/payouts", validateEventId, async (req: Request, res: Response) 
 // every payout and filter client-side for a non-null receipt_hash.
 router.get("/:id/receipts", validateEventId, async (req: Request, res: Response) => {
   const id = u32(req.params.id as string);
-  const count = Number(await simulateContractCall("payout_count", id));
+  const [rawEvent, count] = await Promise.all([
+    simulateContractCall("get_event", id),
+    simulateContractCall("payout_count", id),
+  ]);
+  const payoutCount = Number(count);
+  const event = serializeEvent(rawEvent);
   const payouts = await Promise.all(
-    Array.from({ length: count }, async (_, payoutId) =>
+    Array.from({ length: payoutCount }, async (_, payoutId) =>
       serializePayout(
         payoutId,
         await simulateContractCall("get_payout", id, xdr.ScVal.scvU32(payoutId))
       )
     )
   );
-  res.json(payouts.filter((payout) => payout.receipt_hash !== null));
+  const body = payouts.filter((payout) => payout.receipt_hash !== null);
+  setEventCacheControl(res, event.status);
+  if (event.status === "Ended" || event.status === "Cancelled") {
+    sendImmutableJson(req, res, body);
+  } else {
+    res.json(body);
+  }
 });
 
 router.get("/:id/budget-lines", validateEventId, async (req: Request, res: Response) => {
   const id = u32(req.params.id as string);
-  const count = Number(await simulateContractCall("budget_line_count", id));
+  const [rawEvent, count] = await Promise.all([
+    simulateContractCall("get_event", id),
+    simulateContractCall("budget_line_count", id),
+  ]);
+  const lineCount = Number(count);
+  const event = serializeEvent(rawEvent);
   const lines = await Promise.all(
-    Array.from({ length: count }, async (_, lineId) =>
+    Array.from({ length: lineCount }, async (_, lineId) =>
       serializeBudgetLine(
         lineId,
         await simulateContractCall("get_budget_line", id, xdr.ScVal.scvU32(lineId))
@@ -148,16 +188,27 @@ router.get("/:id/budget-lines", validateEventId, async (req: Request, res: Respo
   // remove_budget_line zeroes a line's amount rather than deleting it, so its
   // id is never reused — that's a contract storage detail, not something a
   // client should need to know to tell a live line from a removed one.
-  res.json(lines.filter((line) => line.amount !== "0"));
+  const body = lines.filter((line) => line.amount !== "0");
+  setEventCacheControl(res, event.status);
+  if (event.status === "Ended" || event.status === "Cancelled") {
+    sendImmutableJson(req, res, body);
+  } else {
+    res.json(body);
+  }
 });
 
 // The sum of every live budget line's amount — the same lines /budget-lines
 // lists, so clients no longer have to fetch them all just to add them up.
 router.get("/:id/budget-total", validateEventId, async (req: Request, res: Response) => {
   const id = u32(req.params.id as string);
-  const count = Number(await simulateContractCall("budget_line_count", id));
+  const [rawEvent, count] = await Promise.all([
+    simulateContractCall("get_event", id),
+    simulateContractCall("budget_line_count", id),
+  ]);
+  const lineCount = Number(count);
+  const event = serializeEvent(rawEvent);
   const lines = await Promise.all(
-    Array.from({ length: count }, async (_, lineId) =>
+    Array.from({ length: lineCount }, async (_, lineId) =>
       serializeBudgetLine(
         lineId,
         await simulateContractCall("get_budget_line", id, xdr.ScVal.scvU32(lineId))
@@ -169,7 +220,13 @@ router.get("/:id/budget-total", validateEventId, async (req: Request, res: Respo
   const total = lines
     .filter((line) => line.amount !== "0")
     .reduce((sum, line) => sum + BigInt(line.amount), 0n);
-  res.json({ event_id: Number(req.params.id), budget_total: total.toString() });
+  const body = { event_id: Number(req.params.id), budget_total: total.toString() };
+  setEventCacheControl(res, event.status);
+  if (event.status === "Ended" || event.status === "Cancelled") {
+    sendImmutableJson(req, res, body);
+  } else {
+    res.json(body);
+  }
 });
 
 router.get("/:id/refunds", validateEventId, async (req: Request, res: Response) => {
@@ -177,12 +234,13 @@ router.get("/:id/refunds", validateEventId, async (req: Request, res: Response) 
   // Refunds aren't on-chain queries — they only exist as indexed events — so
   // the existence check that would normally come from the contract call has
   // to be done explicitly here.
-  await simulateContractCall("get_event", id);
+  const rawEvent = await simulateContractCall("get_event", id);
+  setEventCacheControl(res, serializeEvent(rawEvent).status);
 
   const rows = getIndexerDb().listRefunds(Number(req.params.id));
   const totalRefunded = rows.reduce((sum, row) => sum + BigInt(row.amount), 0n);
 
-  res.json({
+  const body = {
     data: rows.map((row) => ({
       type: row.type,
       address: row.address,
@@ -193,7 +251,14 @@ router.get("/:id/refunds", validateEventId, async (req: Request, res: Response) 
       tx_hash: row.txHash,
     })),
     total_refunded: totalRefunded.toString(),
-  });
+  };
+  const status = serializeEvent(rawEvent).status;
+  setEventCacheControl(res, status);
+  if (status === "Ended" || status === "Cancelled") {
+    sendImmutableJson(req, res, body);
+  } else {
+    res.json(body);
+  }
 });
 
 router.get("/:id/tiers", validateEventId, async (req: Request, res: Response) => {
@@ -223,9 +288,14 @@ router.get(
   validateEventId,
   async (req: Request, res: Response) => {
     const id = u32(req.params.id as string);
-    const count = Number(await simulateContractCall("budget_line_count", id));
+    const [rawEvent, count] = await Promise.all([
+      simulateContractCall("get_event", id),
+      simulateContractCall("budget_line_count", id),
+    ]);
+    const lineCount = Number(count);
+    const event = serializeEvent(rawEvent);
     const lines = await Promise.all(
-      Array.from({ length: count }, async (_, lineId) =>
+      Array.from({ length: lineCount }, async (_, lineId) =>
         serializeBudgetLine(
           lineId,
           await simulateContractCall("get_budget_line", id, xdr.ScVal.scvU32(lineId))
@@ -233,7 +303,13 @@ router.get(
       )
     );
     const total = lines.reduce((sum, line) => sum + BigInt(line.released), 0n);
-    res.json({ event_id: Number(req.params.id), budget_released_total: total.toString() });
+    const body = { event_id: Number(req.params.id), budget_released_total: total.toString() };
+    setEventCacheControl(res, event.status);
+    if (event.status === "Ended" || event.status === "Cancelled") {
+      sendImmutableJson(req, res, body);
+    } else {
+      res.json(body);
+    }
   }
 );
 

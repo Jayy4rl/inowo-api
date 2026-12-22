@@ -28,6 +28,24 @@ tags:
   - name: activity
 
 paths:
+  /version:
+    get:
+      tags: [health]
+      summary: Git commit SHA for the running build
+      operationId: getVersion
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sha]
+                properties:
+                  sha:
+                    type: string
+                    description: Git commit SHA, or "unknown" if not configured.
+
   /health:
     get:
       tags: [health]

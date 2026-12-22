@@ -1,5 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { serializeBigInt, serializeEvent } from "../src/lib/serialize";
+import { serializeBigInt, serializeBudgetLine, serializeEvent } from "../src/lib/serialize";
+
+describe("serializeBudgetLine", () => {
+  it("distinguishes a removed line from a real zero-released line", () => {
+    const removed = serializeBudgetLine(0, {
+      recipient: "GREMOVED",
+      amount: 0n,
+      purpose: "Removed",
+      released: 0n,
+    });
+    const unreleased = serializeBudgetLine(1, {
+      recipient: "GLIVE",
+      amount: 400_000_000n,
+      purpose: "Venue",
+      released: 0n,
+    });
+
+    expect(removed).toEqual({
+      id: 0,
+      recipient: "GREMOVED",
+      amount: "0",
+      purpose: "Removed",
+      released: "0",
+    });
+    expect(unreleased).toEqual({
+      id: 1,
+      recipient: "GLIVE",
+      amount: "400000000",
+      purpose: "Venue",
+      released: "0",
+    });
+    expect(removed.amount).not.toBe(unreleased.amount);
+  });
+});
 
 describe("serializeEvent", () => {
   it("passes through a present funding_deadline as a number", () => {

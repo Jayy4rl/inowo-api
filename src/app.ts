@@ -11,6 +11,7 @@ import { rpcCacheStats } from "./lib/stellar";
 import { loadOpenApiSpec } from "./lib/openapi";
 import { errorHandler } from "./middleware/errorHandler";
 import { requestLogger } from "./middleware/requestLogger";
+import { setDefaultGetCacheControl } from "./middleware/cacheControl";
 
 const DOCS_PAGE = `<!doctype html>
 <html>
@@ -54,6 +55,7 @@ export function createApp() {
   app.use(express.json());
   app.use(limiter);
   app.use(requestLogger);
+  app.use(setDefaultGetCacheControl);
 
   const startedAt = Date.now();
 
@@ -65,6 +67,17 @@ export function createApp() {
       network: process.env.STELLAR_RPC_URL,
       contractId: process.env.INOWO_CONTRACT_ID,
       rpcCache: rpcCacheStats(),
+    });
+  });
+
+  app.get("/version", (_req, res) => {
+    res.json({
+      sha:
+        process.env.GIT_COMMIT_SHA ??
+        process.env.GITHUB_SHA ??
+        process.env.BUILD_SHA ??
+        process.env.GIT_SHA ??
+        "unknown",
     });
   });
 
