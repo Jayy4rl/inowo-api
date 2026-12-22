@@ -54,6 +54,7 @@ describe("GET /api/events/:id/status", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ event_id: 0, status: "Ended" });
+    expect(res.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
   });
 });
 
@@ -64,6 +65,7 @@ describe("GET /api/events/:id", () => {
     const res = await request(app).get("/api/events/3");
 
     expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-cache, max-age=0");
     expect(res.body).toMatchObject({
       id: 3,
       name: "Stellar Meetup",
@@ -73,6 +75,15 @@ describe("GET /api/events/:id", () => {
       balance: "120000000",
       status: "Active",
     });
+  });
+
+  it.each(["Ended", "Cancelled"])("uses immutable caching for %s events", async (status) => {
+    mockCalls({ get_event: () => rawEvent({ status: [status] }) });
+
+    const res = await request(app).get("/api/events/3");
+
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
   });
 
   it("returns 404 when the contract reports EventNotFound", async () => {

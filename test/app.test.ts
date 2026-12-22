@@ -35,6 +35,13 @@ describe("GET /docs", () => {
 });
 
 describe("security headers", () => {
+  it("sets a short Cache-Control header for GET responses", async () => {
+    const res = await request(app).get("/health");
+
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-cache, max-age=0");
+  });
+
   // Helmet should apply to all responses, not just successful ones
   it("includes helmet security headers on a 400 response", async () => {
     const res = await request(app).get("/api/addresses/not-an-address/activity");

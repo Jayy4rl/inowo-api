@@ -6,6 +6,7 @@ import { getIndexerDb } from "../lib/indexerDb";
 import { idRange, parsePagination } from "../lib/pagination";
 import { serializeBigInt, serializeBudgetLine, serializeEvent, serializePayout } from "../lib/serialize";
 import { isU32, validateEventId } from "../middleware/validateEventId";
+import { setEventCacheControl } from "../middleware/cacheControl";
 
 // Express 5 forwards rejected promises from async handlers to errorHandler,
 // which maps contract error codes to HTTP statuses.
@@ -63,6 +64,13 @@ router.get("/", eventsListLimiter, async (req: Request, res: Response) => {
     events.sort((a, b) => Number(b.funding_goal) - Number(a.funding_goal));
   }
 
+  if (
+    events.length > 0 &&
+    events.every((event) => event.status === "Ended" || event.status === "Cancelled")
+  ) {
+    setEventCacheControl(res, events[0].status);
+  }
+
   if (!page.paginated) {
     res.json(events);
     return;
@@ -75,12 +83,16 @@ router.get("/", eventsListLimiter, async (req: Request, res: Response) => {
 
 router.get("/:id", validateEventId, async (req: Request, res: Response) => {
   const event = await simulateContractCall("get_event", u32(req.params.id as string));
-  res.json({ id: Number(req.params.id), ...serializeEvent(event) });
+  const serialized = serializeEvent(event);
+  setEventCacheControl(res, serialized.status);
+  res.json({ id: Number(req.params.id), ...serialized });
 });
 
 router.get("/:id/status", validateEventId, async (req: Request, res: Response) => {
   const event = await simulateContractCall("get_event", u32(req.params.id as string));
-  res.json({ event_id: Number(req.params.id), status: serializeEvent(event).status });
+  const serialized = serializeEvent(event);
+  setEventCacheControl(res, serialized.status);
+  res.json({ event_id: Number(req.params.id), status: serialized.status });
 });
 
 router.get("/:id/organizer", validateEventId, async (req: Request, res: Response) => {
@@ -95,6 +107,7 @@ router.get("/:id/balance", validateEventId, async (req: Request, res: Response) 
     simulateContractCall("total_released", id),
   ]);
   const event = serializeEvent(rawEvent);
+  setEventCacheControl(res, event.status);
   res.json({
     event_id: Number(req.params.id),
     balance: event.balance,
@@ -177,7 +190,8 @@ router.get("/:id/refunds", validateEventId, async (req: Request, res: Response) 
   // Refunds aren't on-chain queries — they only exist as indexed events — so
   // the existence check that would normally come from the contract call has
   // to be done explicitly here.
-  await simulateContractCall("get_event", id);
+  const rawEvent = await simulateContractCall("get_event", id);
+  setEventCacheControl(res, serializeEvent(rawEvent).status);
 
   const rows = getIndexerDb().listRefunds(Number(req.params.id));
   const totalRefunded = rows.reduce((sum, row) => sum + BigInt(row.amount), 0n);
