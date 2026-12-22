@@ -676,3 +676,50 @@ describe("events-list rate limiter scope", () => {
     expect(list.filter((res) => res.status === 429).length).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe("GET /api/events/:id/budget-released-total", () => {
+  it("rejects a non-numeric id with 400 before calling the contract", async () => {
+    const res = await request(app).get("/api/events/abc/budget-released-total");
+
+    expect(res.status).toBe(400);
+    expect(simulateContractCall).not.toHaveBeenCalled();
+  });
+
+  it("sums released across fully, partially, and un-released lines", async () => {
+    const lines = [
+      { recipient: "GVENUE", amount: 400_000_000n, purpose: "Venue hire", released: 400_000_000n },
+      { recipient: "GCATERER", amount: 210_000_000n, purpose: "Catering", released: 100_000_000n },
+      { recipient: "GAVCREW", amount: 100_000_000n, purpose: "AV crew", released: 0n },
+    ];
+    mockCalls({
+      budget_line_count: () => 3,
+      get_budget_line: () => lines.shift(),
+    });
+
+    const res = await request(app).get("/api/events/1/budget-released-total");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ event_id: 1, budget_released_total: "500000000" });
+  });
+
+  it("returns \"0\" when no budget has been published", async () => {
+    mockCalls({ budget_line_count: () => 0 });
+
+    const res = await request(app).get("/api/events/0/budget-released-total");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ event_id: 0, budget_released_total: "0" });
+  });
+
+  it("returns 404 for a missing event", async () => {
+    mockCalls({
+      budget_line_count: () => {
+        throw new ContractError(ContractErrorCode.EventNotFound);
+      },
+    });
+
+    const res = await request(app).get("/api/events/99/budget-released-total");
+
+    expect(res.status).toBe(404);
+  });
+});

@@ -346,6 +346,34 @@ paths:
         "502": { $ref: "#/components/responses/UpstreamUnavailable" }
         "504": { $ref: "#/components/responses/UpstreamTimeout" }
 
+  /api/events/{id}/budget-released-total:
+    get:
+      tags: [events]
+      summary: Total released across an event's budget lines
+      description: |
+        The sum of the `released` amount of every line in
+        `/api/events/{id}/budget-lines`. `"0"` for an event with no budget
+        published yet or nothing released.
+      operationId: getEventBudgetReleasedTotal
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [event_id, budget_released_total]
+                properties:
+                  event_id: { type: integer, minimum: 0 }
+                  budget_released_total: { $ref: "#/components/schemas/Stroops" }
+        "400": { $ref: "#/components/responses/InvalidId" }
+        "404": { $ref: "#/components/responses/EventNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/UpstreamUnavailable" }
+        "504": { $ref: "#/components/responses/UpstreamTimeout" }
+
   /api/events/{id}/sponsorships:
     get:
       tags: [events]

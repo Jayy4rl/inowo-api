@@ -107,6 +107,7 @@ The full machine-readable reference is an [OpenAPI 3.1](https://www.openapis.org
 | `GET` | `/api/events/:id/organizer` | Organizer address |
 | `GET` | `/api/events/:id/balance` | Escrow balance, funding goal, and total released |
 | `GET` | `/api/events/:id/tiers` | All ticket tiers |
+| `GET` | `/api/events/:id/budget-released-total` | The sum of `released` across all of an event's budget lines, as a string in stroops |
 | `GET` | `/api/events/:id/sponsorships` | Sponsorships — all of them (up to 50), or one page with `?limit=` / `?offset=` |
 | `GET` | `/api/events/:id/payouts` | All payouts released from escrow, with the budget line each was released against, memos, and the receipt hash/URI once one is attached (both `null` until then) |
 | `GET` | `/api/events/:id/receipts` | Only the payouts a receipt has already been attached to (a subset of `/payouts`), in payout-id order — no client-side filtering for a non-null `receipt_hash` needed |

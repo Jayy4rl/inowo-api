@@ -180,6 +180,27 @@ router.get("/:id/tiers", validateEventId, async (req: Request, res: Response) =>
   res.json(serializeBigInt(tiers));
 });
 
+// The sum of `released` across every budget line — how much of the published
+// budget has actually been paid out, without summing payouts client-side.
+router.get(
+  "/:id/budget-released-total",
+  validateEventId,
+  async (req: Request, res: Response) => {
+    const id = u32(req.params.id as string);
+    const count = Number(await simulateContractCall("budget_line_count", id));
+    const lines = await Promise.all(
+      Array.from({ length: count }, async (_, lineId) =>
+        serializeBudgetLine(
+          lineId,
+          await simulateContractCall("get_budget_line", id, xdr.ScVal.scvU32(lineId))
+        )
+      )
+    );
+    const total = lines.reduce((sum, line) => sum + BigInt(line.released), 0n);
+    res.json({ event_id: Number(req.params.id), budget_released_total: total.toString() });
+  }
+);
+
 router.get("/:id/sponsorships", validateEventId, async (req: Request, res: Response) => {
   // The contract's get_sponsorships now requires (start, limit) — it moved
   // from one growing list to one entry per contribution to stop a flood of

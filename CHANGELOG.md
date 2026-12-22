@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when a section has no override. Shared-pagination behaviour is unchanged.
 - This changelog itself, plus the documented process for keeping it current in
   [CONTRIBUTING.md](./CONTRIBUTING.md).
+- `GET /api/events/:id/budget-released-total` — the sum of `released` across
+  every budget line of an event, so clients no longer sum payouts or budget
+  lines themselves.
 
 ### Changed
 
