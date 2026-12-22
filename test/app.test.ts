@@ -34,6 +34,31 @@ describe("GET /docs", () => {
   });
 });
 
+describe("GET /version", () => {
+  it("returns the git commit SHA", async () => {
+    process.env.GIT_COMMIT_SHA = "0123456789abcdef0123456789abcdef01234567";
+
+    const res = await request(app).get("/version");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ sha: "0123456789abcdef0123456789abcdef01234567" });
+
+    delete process.env.GIT_COMMIT_SHA;
+  });
+
+  it("returns unknown when no commit SHA is configured", async () => {
+    delete process.env.GIT_COMMIT_SHA;
+    delete process.env.GITHUB_SHA;
+    delete process.env.BUILD_SHA;
+    delete process.env.GIT_SHA;
+
+    const res = await request(app).get("/version");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ sha: "unknown" });
+  });
+});
+
 describe("security headers", () => {
   it("sets a short Cache-Control header for GET responses", async () => {
     const res = await request(app).get("/health");

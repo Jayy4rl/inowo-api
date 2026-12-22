@@ -70,6 +70,17 @@ export function createApp() {
     });
   });
 
+  app.get("/version", (_req, res) => {
+    res.json({
+      sha:
+        process.env.GIT_COMMIT_SHA ??
+        process.env.GITHUB_SHA ??
+        process.env.BUILD_SHA ??
+        process.env.GIT_SHA ??
+        "unknown",
+    });
+  });
+
   app.get("/openapi.json", (_req, res) => {
     res.json(loadOpenApiSpec().json);
   });
